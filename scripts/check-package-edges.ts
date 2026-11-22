@@ -77,6 +77,7 @@ export const PACKAGE_LAYERING: Layering = {
     ],
   },
   'chat-slack': { runtime: ['chat-contract'] },
+  'forge-forgejo': { runtime: ['forge'] },
   server: {
     runtime: [
       'adapters',

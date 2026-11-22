@@ -1,7 +1,10 @@
 /** Where a host process (the CLI or `archon serve`) finds forge plugins and their config. */
 import { BUNDLED_IS_BINARY, getPluginsPath } from '@archon/paths';
 import { getArchonConfigPath, getArchonHome } from '@archon/paths/archon-paths';
-import { getSourceGithubForgeEntry } from '@archon/paths/source-tree-paths';
+import {
+  getSourceForgejoForgeEntry,
+  getSourceGithubForgeEntry,
+} from '@archon/paths/source-tree-paths';
 import type { SourcePlugin } from './discovery';
 import { type ForgePluginConfig, parseForgePluginConfig } from './plugin-config';
 
@@ -19,6 +22,11 @@ export function sourceForgePlugins(isBinary: boolean = BUNDLED_IS_BINARY): Sourc
       name: 'github',
       command: process.execPath,
       args: ['--no-env-file', getSourceGithubForgeEntry()],
+    },
+    {
+      name: 'forgejo',
+      command: process.execPath,
+      args: ['--no-env-file', getSourceForgejoForgeEntry()],
     },
   ];
 }
