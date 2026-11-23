@@ -47,6 +47,30 @@ export function forgejoRepository(repo: RepoRef): { owner: string; repo: string 
   return parsed;
 }
 
+/**
+ * The scheme one host is reached with. `scheme` belongs to the forge host, not to a remote
+ * URL, so the host process computes the plain-http hosts from its `forge.hosts` mapping and
+ * passes them in `ARCHON_FORGE_PLAIN_HTTP_HOSTS`; every other host is https. A self-hosted
+ * instance on a LAN is routinely plain http, including one named with a port.
+ */
+let plainHttpHostsFor: { raw: string; hosts: Set<string> } | undefined;
+
+function schemeFor(host: string): 'http' | 'https' {
+  const raw = process.env.ARCHON_FORGE_PLAIN_HTTP_HOSTS ?? '';
+  if (plainHttpHostsFor?.raw !== raw) {
+    plainHttpHostsFor = {
+      raw,
+      hosts: new Set(
+        raw
+          .split(',')
+          .map(entry => entry.trim().toLowerCase())
+          .filter(entry => entry !== '')
+      ),
+    };
+  }
+  return plainHttpHostsFor.hosts.has(host) ? 'http' : 'https';
+}
+
 function validateHost(host: string): string {
   const normalized = host.trim().toLowerCase();
   if (!normalized || /[/\\?#@\s]/.test(normalized)) {
@@ -57,7 +81,7 @@ function validateHost(host: string): string {
   }
   let url: URL;
   try {
-    url = new URL(`https://${normalized}`);
+    url = new URL(`${schemeFor(normalized)}://${normalized}`);
   } catch {
     throw new ForgejoError(
       { kind: 'invalid_request', message: `Invalid Forgejo host: ${host}` },
@@ -84,8 +108,8 @@ export function location(repo: RepoRef): {
   const parsed = forgejoRepository(repo);
   const host = validateHost(repo.host);
   return {
-    root: `https://${host}/api/v1`,
-    webRoot: `https://${host}`,
+    root: `${schemeFor(host)}://${host}/api/v1`,
+    webRoot: `${schemeFor(host)}://${host}`,
     path: `${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}`,
     owner: parsed.owner,
     repo: parsed.repo,
@@ -265,7 +289,7 @@ function parseUrlRemote(value: string): RepoRef | null {
   if (!repository) return null;
   // An SSH remote's port is the SSH transport's, not the HTTP API's: derive the
   // forge host from the hostname so `ssh://git@forge.example:2222/o/r.git` still
-  // reaches `https://forge.example/api/v1`.
+  // reaches the API at `forge.example`.
   const forgeHost = url.protocol === 'ssh:' ? url.hostname : host;
   return { host: forgeHost, path: `${repository.owner}/${repository.repo}` };
 }

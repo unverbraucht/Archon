@@ -12,6 +12,15 @@ export const forgeHostPluginSchema = z.union([
   forgePluginNameSchema,
   forgePluginCommandSchema
     .extend({ command: pluginCommandPathSchema.optional() })
+    .extend({
+      /**
+       * The scheme this host's web and API URLs use. A self-hosted instance on a LAN is
+       * routinely plain http, which no remote URL can state when the plugin is reached by
+       * host alone; every other host is https. A `forge.plugins` entry declares no scheme,
+       * so a host mapped through one stays on the default.
+       */
+      scheme: z.enum(['http', 'https']).optional(),
+    })
     .refine(value => value.command !== undefined || value.args.length === 0, {
       message: 'host plugin args require an explicit command',
       path: ['args'],
@@ -97,4 +106,17 @@ export function parseForgePluginConfig(
 
 export function normalizeHost(host: string): string {
   return host.trim().toLowerCase();
+}
+
+/**
+ * The hosts a plugin must reach over plain http, from the `scheme` a `forge.hosts` mapping
+ * declares. The plugin process reads them as one list, because the forge plugin protocol
+ * carries a host and a credential but no scheme.
+ */
+export function plainHttpHosts(
+  hostConfig: ReadonlyMap<string, { scheme?: 'http' | 'https' }>
+): string[] {
+  const hosts: string[] = [];
+  for (const [host, config] of hostConfig) if (config.scheme === 'http') hosts.push(host);
+  return hosts.sort();
 }

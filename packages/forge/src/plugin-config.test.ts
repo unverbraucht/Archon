@@ -1,6 +1,6 @@
-import { expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import { validateCommand } from '@archon/paths/plugin-process';
-import { forgePluginConfigSchema } from './plugin-config';
+import { forgeHostPluginSchema, forgePluginConfigSchema, plainHttpHosts } from './plugin-config';
 
 test('config refuses a plugin or host command with the rule the spawn path applies', () => {
   for (const command of ['relative/archon-forge-x', '/opt/archon-forge-x.cmd']) {
@@ -45,4 +45,33 @@ test('config checks a plugin name with the plugin name rule in every entry', () 
   for (const plugin of ['bad_name', 'Test'])
     for (const config of entries(plugin))
       expect([config, forgePluginConfigSchema.safeParse(config).success]).toEqual([config, false]);
+});
+
+describe('forge host configuration', () => {
+  test('a host mapping may declare plain http and nothing else', () => {
+    expect(
+      forgeHostPluginSchema.safeParse({ plugin: 'forgejo', scheme: 'http', token_env: 'X' }).success
+    ).toBe(true);
+    expect(forgeHostPluginSchema.safeParse({ plugin: 'forgejo', scheme: 'https' }).success).toBe(
+      true
+    );
+    expect(forgeHostPluginSchema.safeParse({ plugin: 'forgejo', scheme: 'ftp' }).success).toBe(
+      false
+    );
+    // The string form names a plugin and no host properties, so it carries no scheme.
+    expect(forgeHostPluginSchema.safeParse('forgejo').success).toBe(true);
+  });
+
+  test('only hosts mapped to plain http are listed, once each and sorted', () => {
+    const hosts = plainHttpHosts(
+      new Map([
+        ['nas.example:3864', { scheme: 'http' as const }],
+        ['secure.example', { scheme: 'https' as const }],
+        ['bare.example', {}],
+        ['other.example', { scheme: 'http' as const }],
+      ])
+    );
+    expect(hosts).toEqual(['nas.example:3864', 'other.example']);
+    expect(plainHttpHosts(new Map())).toEqual([]);
+  });
 });
