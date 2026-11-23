@@ -81,6 +81,8 @@ const commandArgOptions = {
   'no-item': { type: 'boolean' },
   // `trigger fire --priority`.
   priority: { type: 'boolean' },
+  // `trigger fire --message <text>`: the title this one start records.
+  message: { type: 'string' },
   all: { type: 'boolean' },
   // `workflow status --lost`: only the runs whose recorded owner does not answer.
   lost: { type: 'boolean' },

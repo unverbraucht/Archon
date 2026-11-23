@@ -34,6 +34,7 @@ import {
 import {
   assertItemOptions,
   fireBindingFile,
+  fireMessage,
   fireStartOverrides,
   readEventInputs,
   type FireFlagOptions,
@@ -242,6 +243,7 @@ async function triggerFire(
     noItem: options.noItem,
     priority: options.priority,
     deliveryId: options.deliveryId,
+    ...fireMessage(options),
     startOverrides: recorded => fireStartOverrides(options, recorded),
     caller: await firingNode(host, env),
   });

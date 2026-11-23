@@ -286,6 +286,9 @@ async function prepareBinding(
         origin: { userId: intent.runAsUserId, ...started.origin },
         codebase_id: codebase.id,
         ...started.run,
+        // Provenance is `metadata.resource_start`. The message is a title the operator or the
+        // binding supplies, never the event that started the run: nothing gates on it.
+        user_message: intent.message ?? '',
         metadata: {
           ...bindingRunMetadata(
             workflow,

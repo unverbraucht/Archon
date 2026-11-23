@@ -33,6 +33,8 @@ export interface FireFlagOptions {
   noItem?: boolean;
   /** Give the start's item priority when the fire is first accepted. */
   priority?: boolean;
+  /** The title this one start records, in place of the binding's message. */
+  message?: string;
 }
 
 /**
@@ -84,6 +86,18 @@ export async function fireStartOverrides(
 }
 
 /** `--item` names one item and `--no-item` refuses one; both together are refused. */
+/**
+ * The title a fire records for its starts: `--message`, refused when it is blank so an empty
+ * annotation never reads as one that was set. A fire without the flag sets nothing, and the
+ * binding's own `message` stands.
+ */
+export function fireMessage(options: FireFlagOptions): { message?: string } {
+  const message = options.message?.trim();
+  if (message === undefined) return {};
+  if (message.length === 0) throw new Error('--message must not be empty.');
+  return { message };
+}
+
 export function assertItemOptions(options: FireFlagOptions): void {
   if (options.item === undefined) return;
   if (options.noItem) throw new Error('--item and --no-item are mutually exclusive.');

@@ -51,6 +51,8 @@ export interface BindingFire {
   noItem?: boolean;
   /** Give the start's item priority when the fire is first accepted. */
   priority?: boolean;
+  /** The title this fire's starts record, over the binding's own (`trigger fire --message`). */
+  message?: string;
   /** A fire with one is accepted once; another with the same inputs replays its receipt. */
   deliveryId?: string;
   /**
@@ -217,7 +219,7 @@ export async function fireBinding(
   host: FireHost,
   fire: BindingFire
 ): Promise<{ receiptId: string; replay: boolean; acceptance: SourceReceiptAcceptance }> {
-  const { file, config, eventInputs, deliveryId, caller, startsSeen } = fire;
+  const { file, config, eventInputs, deliveryId, caller, startsSeen, message } = fire;
   const { store } = host.deps;
   assertOwnCheckout(file, config);
   // The started run and an operator can follow the chain from the run that fired.
@@ -267,6 +269,9 @@ export async function fireBinding(
     bindings: [
       {
         ...config.binding,
+        // A fire's title overrides the binding's for this start only: the revision below still
+        // digests the binding as the file declares it, so a title is not a configuration change.
+        ...(message === undefined ? {} : { message }),
         ...(eventInputs !== undefined ? { eventInputs } : {}),
         ...(startOverrides === undefined ? {} : { startOverrides }),
         bindingRevision: triggerRevision(config),

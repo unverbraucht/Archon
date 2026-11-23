@@ -788,6 +788,46 @@ test('fire reports why preparation refused, and the receipt keeps the stage with
   }
 });
 
+test("fire --message titles one start, in place of the binding's message", async () => {
+  const { host, configPath, restore } = await fireFixture();
+  const config = JSON.parse(await readFile(configPath, 'utf8')) as {
+    binding: Record<string, unknown>;
+  };
+  config.binding.message = 'issue #23 — spell table';
+  await writeFile(configPath, JSON.stringify(config));
+  try {
+    const fired: string[] = [];
+    const fireOnce = async (options: { message?: string }): Promise<void> => {
+      const before = new Set((await host.deps.store.listStartReceipts(10)).map(r => r.id));
+      await triggerCommand(
+        host,
+        'fire',
+        [],
+        { config: configPath, ...options },
+        { dispatch: noDispatch, env: NO_RUN }
+      );
+      const [receipt] = (await host.deps.store.listStartReceipts(10)).filter(
+        r => !before.has(r.id)
+      );
+      const binding = receipt
+        ? (await host.deps.store.getStartReceipt(receipt.id))?.bindings[0]
+        : undefined;
+      // The first start admits and holds the resource; the second queues behind it. Both
+      // prepared a launch, and the title is recorded there either way.
+      if (!binding?.disposition) {
+        throw new Error(`Expected a prepared start, got ${JSON.stringify(binding)}`);
+      }
+      const prepared = await host.deps.store.getResourceStartRequest(binding.disposition.requestId);
+      fired.push(prepared?.launch.run.user_message ?? '(none)');
+    };
+    await fireOnce({});
+    await fireOnce({ message: 'issue #24 — picker' });
+    expect(fired).toEqual(['issue #23 — spell table', 'issue #24 — picker']);
+  } finally {
+    restore();
+  }
+});
+
 test('fire redacts credential values from the refusal it prints', async () => {
   const { host, configPath, inputsPath, restore } = await fireFixture();
   // The refusal names the offending input, so a credential-valued name reaches the message.
