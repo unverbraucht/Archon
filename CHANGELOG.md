@@ -85,6 +85,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `archon pack bindings --force` says when it changes or drops the run config its starts will use. A regeneration that omits `--config` puts those starts back on the install's config, and the file it replaces is the only record of the config a lane ran on; it is now named in a warning, and rewriting the same config says nothing.
+
 - A run whose row the store created without a caller-reserved id carries a UUID, so a `workflow run --detach` start of a workflow that declares a `resource:` is admitted instead of cancelled a second later with `Invalid UUID`. Every other start path already reserved the id; the store fell back to the SQLite column's hex default.
 - `archon workflow run --detach` is refused with the reason (exit 1, `{ "ok": false, "error" }` under `--json`) when the run's child would refuse it before its first node: a registered `--branch` worktree on another branch or without `--from` in its history, or an `--item` run with a broken run-ended binding. It used to acknowledge a started run that the child then refused, with the reason only in the child's log. (#5783)
 - `archon workflow run --detach` of a workflow that declares `returns.asks`, started without `--item`, is refused in the command's result instead of acknowledging a run its child then cancels. (#5844)
