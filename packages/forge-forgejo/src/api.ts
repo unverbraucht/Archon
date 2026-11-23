@@ -47,6 +47,22 @@ export function forgejoRepository(repo: RepoRef): { owner: string; repo: string 
   return parsed;
 }
 
+/**
+ * Self-hosted instances are often plain http (a NAS on the LAN). The host process
+ * forwards `ARCHON_FORGE_PLAIN_HTTP_HOSTS` (comma-separated `host[:port]`); a host listed
+ * there is reached over http, everything else over https.
+ */
+const PLAIN_HTTP_HOSTS = new Set(
+  (process.env.ARCHON_FORGE_PLAIN_HTTP_HOSTS ?? '')
+    .split(',')
+    .map(entry => entry.trim().toLowerCase())
+    .filter(entry => entry !== '')
+);
+
+function schemeFor(host: string): 'http' | 'https' {
+  return PLAIN_HTTP_HOSTS.has(host.toLowerCase()) ? 'http' : 'https';
+}
+
 function validateHost(host: string): string {
   const normalized = host.trim().toLowerCase();
   if (!normalized || /[/\\?#@\s]/.test(normalized)) {
@@ -57,7 +73,7 @@ function validateHost(host: string): string {
   }
   let url: URL;
   try {
-    url = new URL(`https://${normalized}`);
+    url = new URL(`${schemeFor(normalized)}://${normalized}`);
   } catch {
     throw new ForgejoError(
       { kind: 'invalid_request', message: `Invalid Forgejo host: ${host}` },
@@ -84,8 +100,8 @@ export function location(repo: RepoRef): {
   const parsed = forgejoRepository(repo);
   const host = validateHost(repo.host);
   return {
-    root: `https://${host}/api/v1`,
-    webRoot: `https://${host}`,
+    root: `${schemeFor(host)}://${host}/api/v1`,
+    webRoot: `${schemeFor(host)}://${host}`,
     path: `${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}`,
     owner: parsed.owner,
     repo: parsed.repo,

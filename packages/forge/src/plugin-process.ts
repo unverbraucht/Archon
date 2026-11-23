@@ -38,6 +38,9 @@ const SAFE_ENV = new Set([
   'LC_ALL',
   'LC_CTYPE',
   'TZ',
+  // Self-hosted forges on plain http: a comma-separated host[:port] allowlist that the
+  // forgejo plugin reads to pick a scheme per host. Never a credential.
+  'ARCHON_FORGE_PLAIN_HTTP_HOSTS',
 ]);
 
 export function pluginProcessEnv(
