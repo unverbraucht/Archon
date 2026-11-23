@@ -43,6 +43,7 @@ if (mode === 'environment') {
       unrelated: process.env.UNRELATED_SECRET ?? null,
       token: process.env.ARCHON_FORGE_TOKEN ? 'present' : 'absent',
       original: process.env.TEST_FORGE_TOKEN ?? null,
+      plainHttpHosts: process.env.ARCHON_FORGE_PLAIN_HTTP_HOSTS ?? null,
     })
   );
 } else if (mode === 'hang-child') {
