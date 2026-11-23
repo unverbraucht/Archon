@@ -25,7 +25,7 @@ curl -fsSL https://archon.diy/install | bash        # macOS / Linux
 irm https://archon.diy/install.ps1 | iex             # Windows (PowerShell)
 ```
 
-The installer asks which providers to add (`claude`, `codex`, `pi`) and runs `archon provider add` for them. With Homebrew, install and then add providers yourself:
+The installer asks which providers to add (`claude`, `codex`, `pi`, `agy`) and runs `archon provider add` for them. With Homebrew, install and then add providers yourself:
 
 ```bash
 brew install coleam00/archon/archon

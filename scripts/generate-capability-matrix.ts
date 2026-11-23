@@ -29,7 +29,11 @@
  */
 import { readFile, writeFile } from 'fs/promises';
 import { join, resolve } from 'path';
-import { getRegisteredProviders, DEPRECATED_PROVIDERS_DOCS_PATH } from '@archon/providers';
+import {
+  getRegisteredProviders,
+  maintainedDescriptors,
+  DEPRECATED_PROVIDERS_DOCS_PATH,
+} from '@archon/providers';
 import { registerInProcessProviders } from '@archon/providers/in-process';
 import type { ProviderCapabilities, ProviderRegistration } from '@archon/providers';
 import { providerCapabilitiesSchema } from '../packages/provider-contract/src/capabilities';
@@ -259,7 +263,8 @@ function buildMarkdown(providers: ProviderRegistration[], caveats: ResolvedCavea
     'declared `{ name, optional: true }` runs the node without that skill and records why.',
     '',
     'The columns are the providers built from this repository. Release binaries install',
-    'Claude, Codex and Pi as provider plugins, with the same capabilities. A third-party',
+    'Claude, Codex, Pi and Antigravity as provider plugins, with the same capabilities.',
+    'A third-party',
     'provider plugin declares its capabilities in its install-time descriptor and is not',
     'a column in this generated table. The same pre-spend capability checks apply.',
     '',
@@ -366,6 +371,7 @@ function withMaintainedPlugins(
       capabilities: descriptor.capabilities,
       builtIn: true,
       credentials: pluginCredentialCatalog(descriptor),
+      credentials: descriptor.credentials,
       factory: () => {
         throw new Error(`Provider '${descriptor.id}' runs as an installed plugin`);
       },
@@ -377,7 +383,7 @@ function withMaintainedPlugins(
 
 async function main(): Promise<void> {
   registerInProcessProviders();
-  const providers = getRegisteredProviders();
+  const providers = withMaintainedPlugins(getRegisteredProviders());
   if (providers.length === 0) {
     throw new Error('No providers registered — registry bootstrap failed.');
   }

@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "kind": "provider",
+  "name": "provider-agy",
+  "description": "Antigravity CLI (agy) agent provider.",
+  "executable": "archon-provider-agy"
+}

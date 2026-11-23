@@ -50,7 +50,7 @@ archon validate workflows
 workflow as `ok`; it also checks the pack settings from step 6 once they exist. The
 third command lists the workflow when the pack is available in this checkout.
 
-If `doctor` reports no provider, add one with `archon provider add <claude|codex|pi>`.
+If `doctor` reports no provider, add one with `archon provider add <claude|codex|pi|agy>`.
 If it reports no default provider, set one: `archon ai default <claude|codex|pi>`.
 Adding a provider does not make it the default, and the pack's workflows do not load
 without one.

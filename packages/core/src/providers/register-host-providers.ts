@@ -8,8 +8,9 @@ import { loadProviderPlugins } from './load-provider-plugins';
 import { processProviderRegistration } from './process-registration';
 
 /**
- * Release binaries carry no maintained-provider SDK: Claude, Codex and Pi come only
- * from install receipts. Source checkouts and Docker run all three from their plugin entries.
+ * Release binaries carry no maintained-provider SDK: Claude, Codex, Pi and Antigravity
+ * come only from install receipts. Source checkouts and Docker run them all from their
+ * plugin entries.
  */
 export async function registerHostProviders(): Promise<void> {
   if (!BUNDLED_IS_BINARY) {
