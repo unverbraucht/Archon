@@ -325,6 +325,33 @@ function buildMarkdown(providers: ProviderRegistration[], caveats: ResolvedCavea
 }
 
 /**
+ * A plugin descriptor carries only a provider's static credential specs. The
+ * model-to-vendor mapping behind them is the provider's own logic and does not cross
+ * the plugin protocol, so a catalog with one vendor answers it and a catalog with
+ * several refuses rather than guess which vendor a stored key belongs to. The matrix
+ * reads no credential axis today; passing the specs through keeps a future one honest.
+ */
+function pluginCredentialCatalog(
+  descriptor: (typeof maintainedDescriptors)[keyof typeof maintainedDescriptors]
+): ProviderRegistration['credentials'] {
+  const { specs } = descriptor.credentials;
+  const vendors = new Set(specs.map(spec => spec.vendor));
+  if (vendors.size > 1) {
+    return {
+      kind: 'static',
+      specs,
+      vendorFor: () => {
+        throw new Error(
+          `Provider '${descriptor.id}' declares ${String(vendors.size)} credential vendors; read vendorFor from the provider registry`
+        );
+      },
+    };
+  }
+  const vendor = specs[0]?.vendor;
+  return { kind: 'static', specs, vendorFor: () => vendor };
+}
+
+/**
  * A maintained provider that runs as a plugin (Antigravity) is not in the in-process
  * registry, but it is still built from this repository and must appear in the matrix.
  * Its factory is never called: the matrix reads only static capability metadata.
@@ -340,7 +367,7 @@ function withMaintainedPlugins(
       displayName: descriptor.displayName,
       capabilities: descriptor.capabilities,
       builtIn: true,
-      credentials: descriptor.credentials,
+      credentials: pluginCredentialCatalog(descriptor),
       factory: () => {
         throw new Error(`Provider '${descriptor.id}' runs as an installed plugin`);
       },
