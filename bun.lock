@@ -184,6 +184,21 @@
         "typescript": "^5.0.0",
       },
     },
+    "packages/provider-agy": {
+      "name": "@archon/provider-agy",
+      "version": "0.14.0",
+      "dependencies": {
+        "@archon/provider-contract": "workspace:*",
+        "jsonrepair": "^3.14.0",
+        "zod": "^4.0.0",
+      },
+      "devDependencies": {
+        "@archon/paths": "workspace:*",
+      },
+      "peerDependencies": {
+        "typescript": "^5.0.0",
+      },
+    },
     "packages/provider-contract": {
       "name": "@archon/provider-contract",
       "version": "0.14.0",
@@ -203,6 +218,7 @@
       "dependencies": {
         "@anthropic-ai/claude-agent-sdk": "^0.3.327",
         "@archon/paths": "workspace:*",
+        "@archon/provider-agy": "workspace:*",
         "@archon/provider-contract": "workspace:*",
         "@earendil-works/pi-ai": "^1.3.0",
         "@earendil-works/pi-coding-agent": "^1.3.0",
@@ -379,6 +395,8 @@
     "@archon/paths": ["@archon/paths@workspace:packages/paths"],
 
     "@archon/plugin-manifest": ["@archon/plugin-manifest@workspace:packages/plugin-manifest"],
+
+    "@archon/provider-agy": ["@archon/provider-agy@workspace:packages/provider-agy"],
 
     "@archon/provider-contract": ["@archon/provider-contract@workspace:packages/provider-contract"],
 

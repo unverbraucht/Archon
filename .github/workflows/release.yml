@@ -269,7 +269,7 @@ jobs:
               echo "$CONFIG" > "$ARCHON_HOME/config.yaml"
               EXPECTED='archon provider add claude'
             else
-              EXPECTED='archon provider add <claude|codex|pi>'
+              EXPECTED='archon provider add <claude|codex|pi|agy>'
             fi
             if OUTPUT=$(env -u DEFAULT_AI_ASSISTANT "$BIN" workflow run archon-investigate "hello" 2>&1); then
               echo "$OUTPUT"
@@ -462,6 +462,7 @@ jobs:
           | `archon-provider-claude-<os>-<arch>[.exe]` | Claude provider plugin, installed by `archon provider add claude` |
           | `archon-provider-codex-<os>-<arch>[.exe]` | Codex provider plugin, installed by `archon provider add codex` |
           | `archon-provider-pi-<os>-<arch>[.exe]` | Pi provider plugin, installed by `archon provider add pi` |
+          | `archon-provider-agy-<os>-<arch>[.exe]` | Antigravity provider plugin, installed by `archon provider add agy` |
           | `archon-web.tar.gz` | Web UI |
           | `checksums.txt` | SHA-256 checksums for every asset |
 

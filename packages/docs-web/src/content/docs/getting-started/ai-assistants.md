@@ -1,6 +1,6 @@
 ---
 title: AI Assistants
-description: Install, authenticate and configure Claude Code, Codex, Pi, OpenCode and GitHub Copilot for Archon.
+description: Install, authenticate and configure Claude Code, Codex, Pi, Antigravity, OpenCode and GitHub Copilot for Archon.
 category: getting-started
 area: clients
 audience: [user]
@@ -15,13 +15,13 @@ Which workflow features each provider supports is in the generated [Provider Cap
 
 ## Install a provider
 
-Release binaries (quick install, Homebrew) ship without Claude, Codex and Pi. Add the ones you use:
+Release binaries (quick install, Homebrew) ship without Claude, Codex, Pi and Antigravity. Add the ones you use:
 
 ```bash
-archon provider add claude codex pi   # any subset
+archon provider add claude codex pi agy   # any subset
 ```
 
-`archon setup` asks which to add and then sets up their authentication. An added provider must match the CLI version, so add it again after you upgrade Archon. Adding a provider connects Archon to the agent; it does not install the agent's own CLI. Your native configuration and login (`~/.claude`, `~/.codex`, Pi's `auth.json`) keep working. Source checkouts and Docker images run Claude, Codex and Pi from source with no add step. See [Installation → Providers](/getting-started/installation/#providers).
+`archon setup` asks which to add and then sets up their authentication. An added provider must match the CLI version, so add it again after you upgrade Archon. Adding a provider connects Archon to the agent; it does not install the agent's own CLI. Your native configuration and login (`~/.claude`, `~/.codex`, Pi's `auth.json`, Antigravity's `~/.gemini`) keep working. Source checkouts and Docker images run Claude, Codex, Pi and Antigravity from source with no add step. See [Installation → Providers](/getting-started/installation/#providers).
 
 ## Deprecated providers
 
@@ -291,6 +291,44 @@ Archon adds neither web search nor MCP to Pi; Pi rejects MCP by design. Both com
 An exception that escapes a detached extension callback, such as a timer or a watcher, fails the Pi node that loaded the extension instead of the Archon process. Archon routes it by the extension path in the stack. If several running Pi nodes loaded that extension, each fails with an error that says so. An escaped error that names no loaded extension still ends the process.
 
 See the [Pi documentation](https://pi.dev) for extensions, the model registry and settings.
+
+## Antigravity (agy)
+
+Antigravity's CLI (`agy`) exposes its agent through the Agent Client Protocol (ACP). Archon starts `agy acp --stdio` per node and speaks JSON-RPC 2.0 over stdio. `agy` is a separate package from the Antigravity IDE; install it from [antigravity.google](https://antigravity.google/product/antigravity-cli).
+
+### Install Antigravity
+
+Add the provider with `archon provider add agy`. Source checkouts and Docker images include it already. Archon does not install `agy`; put it on the Archon process's `PATH`, or set `assistants.agy.agyBinaryPath`. When no path is configured Archon looks on `PATH` and then at `~/.local/bin/agy`.
+
+### Authenticate Antigravity
+
+Antigravity owns its sign-in. Run `agy` (or `agy acp --login`) once as the Archon user and complete the Google login; its native credentials, settings and workspace context files (`AGENTS.md`, `GEMINI.md`) keep working. Archon passes no keys. `archon doctor` starts an ACP session as a check and reports an unauthenticated agent instead of starting a run that cannot work.
+
+### How Archon runs Antigravity
+
+Archon's node tool policy is enforced twice: the ACP permission requests are answered from `allowed_tools` / `denied_tools`, and an ephemeral `.agents/hooks.json` bundle in a temporary `--add-dir` gives every tool a `PreToolUse` check. Workflow `hooks:` events map to Antigravity's lifecycle hooks (`UserPromptSubmit` becomes `PreInvocation`); events Antigravity has no equivalent for are skipped with a warning.
+
+`allowed_tools` and `denied_tools` use the tool names `agy acp` reports to hooks, such as `run_command`, `read_file`, `write_file`, `edit_file`, `grep_search` and `list_dir`, plus `mcp__*` names. A `Tool(specifier)` rule matches the tool's path or command argument.
+
+Archon adds no MCP servers, skills or plugins to a node. `agy` still loads the user-global customizations in `~/.gemini/config`, so a node that names `mcp:`, `skills:` or `plugins:` is refused before any spend rather than silently running without the capability its author asked for. Structured output is best-effort: Archon asks for the schema in the prompt, parses and repairs the reply, and validates it before the next node runs.
+
+### Antigravity config keys
+
+```yaml
+assistants:
+  agy:
+    model: gemini-3.8-flash          # a family, or a full model id from `agy models`
+    effort: high                     # low | medium | high | xhigh
+    mode: default                    # default | accept-edits | plan
+    sandbox: true                    # pass agy's --sandbox (terminal restrictions)
+    agent: my-agent                  # a named Antigravity agent (--agent)
+    additionalDirectories:           # extra workspace roots (--add-dir)
+      - /path/to/shared-checkout
+    agyBinaryPath: /usr/local/bin/agy  # local only; not carried in a run snapshot
+    includeDefaultCustomizations: false # default true; false disables agy's built-in defaults
+```
+
+`model`, `effort` and `mode` are carried in a run snapshot. The path, named agent, extra directories and customization toggle are local to the machine that runs the node. The workflow `sandbox:` field is Claude's object form and is not supported here; use `assistants.agy.sandbox` for Antigravity's toggle.
 
 ## OpenCode
 

@@ -73,15 +73,22 @@ export function getSourceWebDistDir(): string {
   return join(getSourceRepoRoot(), 'packages', 'web', 'dist');
 }
 
+/**
+ * Maintained providers that do not keep their plugin under `packages/providers/src/<id>`.
+ * Antigravity is its own package, so its ACP client and hook evaluator build into a
+ * standalone plugin like the other maintained providers; Pi lives under the community
+ * subtree.
+ */
+const relocatedSourceProviders: Record<string, readonly string[]> = {
+  agy: ['packages', 'provider-agy', 'src'],
+  pi: ['packages', 'providers', 'src', 'community', 'pi'],
+};
+
 export function getSourceProviderEntry(id: string): string {
-  return join(
-    getSourceRepoRoot(),
-    'packages',
-    'providers',
-    'src',
-    ...(id === 'pi' ? ['community', 'pi'] : [id]),
-    'plugin.ts'
-  );
+  const relocated = relocatedSourceProviders[id];
+  return relocated
+    ? join(getSourceRepoRoot(), ...relocated, 'plugin.ts')
+    : join(getSourceRepoRoot(), 'packages', 'providers', 'src', id, 'plugin.ts');
 }
 
 /** The first-party GitHub forge plugin's entry point in this checkout. */

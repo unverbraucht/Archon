@@ -29,7 +29,11 @@
  */
 import { readFile, writeFile } from 'fs/promises';
 import { join, resolve } from 'path';
-import { getRegisteredProviders, DEPRECATED_PROVIDERS_DOCS_PATH } from '@archon/providers';
+import {
+  getRegisteredProviders,
+  maintainedDescriptors,
+  DEPRECATED_PROVIDERS_DOCS_PATH,
+} from '@archon/providers';
 import { registerInProcessProviders } from '@archon/providers/in-process';
 import type { ProviderCapabilities, ProviderRegistration } from '@archon/providers';
 import { providerCapabilitiesSchema } from '../packages/provider-contract/src/capabilities';
@@ -258,7 +262,8 @@ function buildMarkdown(providers: ProviderRegistration[], caveats: ResolvedCavea
     'instead runs the node without its servers and records why.',
     '',
     'The columns are the providers built from this repository. Release binaries install',
-    'Claude, Codex and Pi as provider plugins, with the same capabilities. A third-party',
+    'Claude, Codex, Pi and Antigravity as provider plugins, with the same capabilities.',
+    'A third-party',
     'provider plugin declares its capabilities in its install-time descriptor and is not',
     'a column in this generated table. The same pre-spend capability checks apply.',
     '',
@@ -319,9 +324,35 @@ function buildMarkdown(providers: ProviderRegistration[], caveats: ResolvedCavea
   ].join('\n');
 }
 
+/**
+ * A maintained provider that runs as a plugin (Antigravity) is not in the in-process
+ * registry, but it is still built from this repository and must appear in the matrix.
+ * Its factory is never called: the matrix reads only static capability metadata.
+ */
+function withMaintainedPlugins(
+  registered: readonly ProviderRegistration[]
+): ProviderRegistration[] {
+  const providers = [...registered];
+  for (const descriptor of Object.values(maintainedDescriptors)) {
+    if (providers.some(provider => provider.id === descriptor.id)) continue;
+    providers.push({
+      id: descriptor.id,
+      displayName: descriptor.displayName,
+      capabilities: descriptor.capabilities,
+      builtIn: true,
+      credentials: descriptor.credentials,
+      factory: () => {
+        throw new Error(`Provider '${descriptor.id}' runs as an installed plugin`);
+      },
+      parseConfig: () => ({}),
+    });
+  }
+  return providers;
+}
+
 async function main(): Promise<void> {
   registerInProcessProviders();
-  const providers = getRegisteredProviders();
+  const providers = withMaintainedPlugins(getRegisteredProviders());
   if (providers.length === 0) {
     throw new Error('No providers registered — registry bootstrap failed.');
   }

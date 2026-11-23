@@ -15,12 +15,13 @@ A map of the code as it is, where it is going, and the boundaries that hold whil
 | `plugin-manifest` | Plugin manifest schema for the `provider`, `chat`, `forge` and `workflow-pack` kinds, install receipts | `chat-contract`, `paths`, `provider-contract` | |
 | `git` | Git operations | `paths` | |
 | `forge` | Forge seam: discovery, dispatch and conformance for forge plugins | `paths` | |
-| `providers` | Claude and Codex, Pi (maintained, though it sits under `community/`), the bundled community providers OpenCode and Copilot, the provider registry | `paths`, `provider-contract` | |
+| `providers` | Claude and Codex, Pi (maintained, though it sits under `community/`), the Antigravity (ACP) provider descriptor, the bundled community providers OpenCode and Copilot, the provider registry | `paths`, `provider-agy`, `provider-contract` | |
 | `workflows` | The engine: loading, validation, DAG execution, durable pauses, attention queue, store contract, file store | `forge`, `git`, `paths`, `plugin-manifest`, `provider-contract`, `script-api` | `providers` |
 | `isolation` | Worktree provider, in-place and container backends, isolation resolver | `git`, `paths`, `provider-contract`, `workflows` | |
 | `core` | Database, conversations, chat orchestrator, workflow operations and hosts, credentials | `chat-contract`, `git`, `isolation`, `paths`, `plugin-manifest`, `provider-contract`, `providers`, `workflows` | |
 | `adapters` | Bundled chat adapters (Telegram; Discord under `community/`), the GitHub forge adapter (Gitea and GitLab under `community/`), platform policies, the Standard Webhooks source, the item tracker | `core`, `forge`, `git`, `isolation`, `paths`, `providers`, `workflows` | |
 | `chat-slack` | The maintained Slack chat plugin | `chat-contract` | |
+| `provider-agy` | The Antigravity CLI (`agy`) provider plugin, which speaks ACP | `provider-contract` | `paths` |
 | `server` | HTTP API, the Web adapter, webhooks, SSE, the chat plugin host, serving the console | `adapters`, `chat-contract`, `core`, `forge`, `git`, `paths`, `provider-contract`, `providers`, `workflows` | |
 | `cli` | The `archon` command and the CLI adapter | `adapters`, `chat-contract`, `core`, `forge`, `git`, `isolation`, `paths`, `plugin-manifest`, `provider-contract`, `providers`, `workflows` | |
 | `web` | The console; reads the API through generated types | none | |
