@@ -473,8 +473,22 @@ describe('archon pack bindings', () => {
       warnSpy.mockRestore();
     }
   });
+  it('accepts a self-hosted host named with a port', async () => {
+    await writePack(DECLARATION);
+    // A timer binding, so the file needs no source plugin that claims a fixed host.
+    await packCommand(
+      'bindings',
+      ['fixture'],
+      options({ repo: 'nas.example:3864/crusader/repo', only: 'sweep' })
+    );
+    const [file] = await readdir(out);
+    expect(file).toBeDefined();
+    expect(triggerConfigSchema.safeParse(await readJson(file as string)).success).toBe(true);
+  });
+
   it.each([
     [{ only: 'nope' }, "--only names 'nope'"],
+    [{ repo: 'acme:port/widgets' }, '--repo must be <host>/<owner>/<name>'],
     [{ repo: 'acme/widgets' }, '--repo must be <host>/<owner>/<name>'],
     [{ out: undefined }, 'Usage: archon pack bindings'],
     [{ host: undefined }, 'Usage: archon pack bindings'],
