@@ -191,6 +191,49 @@ describe('AgyProvider conformance and runtime behavior', () => {
     expect(result?.type === 'result' && result.text).toBe('Permission denied.');
   });
 
+  test('skipPermissions starts the CLI with the flag, and the tool policy still arrives as a hook', async () => {
+    const wrapper = await createFakeBinaryWrapper();
+    const { spawner, spawnedArgs } = createFakeSpawner();
+    const provider = new AgyProvider(spawner, pluginEntry);
+    const assistantConfig = { agyBinaryPath: wrapper };
+
+    // Default: the CLI prompts, and the client answers from the node's policy.
+    await Array.fromAsync(
+      provider.sendQuery('ping', tmpdir(), undefined, {
+        assistantConfig,
+        nodeConfig: { denied_tools: ['run_command'] },
+      })
+    );
+    const optIn = spawnedArgs.at(-1) ?? [];
+    expect(optIn).not.toContain('--dangerously-skip-permissions');
+
+    // Opted in: the CLI asks nothing, so the answer below comes from the hook alone —
+    // the CLI evaluates and honours a hook denial with this flag set (agy 1.5.14).
+    await Array.fromAsync(
+      provider.sendQuery('ping', tmpdir(), undefined, {
+        assistantConfig: { ...assistantConfig, skipPermissions: true },
+        nodeConfig: { denied_tools: ['run_command'] },
+      })
+    );
+    const unsafe = spawnedArgs.at(-1) ?? [];
+    expect(unsafe).toContain('--dangerously-skip-permissions');
+    // The hook directory is still mounted, which is what keeps the denial enforced.
+    const hookDirAt = unsafe.lastIndexOf('--add-dir');
+    expect(hookDirAt).toBeGreaterThan(-1);
+    expect(unsafe[hookDirAt + 1]).toContain('archon-agy-hooks-');
+
+    // With the CLI asking nothing, the hook is the only refusal left — and it refuses.
+    const chunks = await Array.fromAsync(
+      provider.sendQuery('hook-turn', tmpdir(), undefined, {
+        assistantConfig: { ...assistantConfig, skipPermissions: true },
+        nodeConfig: { denied_tools: ['run_command'] },
+      })
+    );
+    expect(chunks.some(c => c.type === 'tool_call_update' && c.status === 'failed')).toBe(true);
+    const result = chunks.find(c => c.type === 'result');
+    expect(result?.type === 'result' && result.text).toBe('Hook denied tool.');
+  });
+
   test('passes systemPrompt via ACP _meta, supports resume/fork fallback, and parses structuredOutput', async () => {
     const wrapper = await createFakeBinaryWrapper();
     const { spawner } = createFakeSpawner();
