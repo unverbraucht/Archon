@@ -17,6 +17,15 @@ const portableFields = {
   effort: z.enum(AGY_EFFORTS, { error: `expected ${AGY_EFFORTS.join(', ')}` }).optional(),
   mode: z.enum(AGY_MODES, { error: `expected ${AGY_MODES.join(', ')}` }).optional(),
   sandbox: z.boolean().optional(),
+  /**
+   * Start the CLI with `--dangerously-skip-permissions`, so it asks about no tool call.
+   * Off by default. It removes the CLI's own prompt, not Archon's governance: the node's
+   * `allowed_tools` / `denied_tools` still reach the CLI as a PreToolUse hook, which the
+   * CLI evaluates and honours whether or not it prompts (verified against agy 1.5.14).
+   * A node that declares no tool policy has nothing to enforce, so the flag then means
+   * what it says: every edit and command is approved.
+   */
+  skipPermissions: z.boolean().optional(),
 };
 
 const localFields = {
