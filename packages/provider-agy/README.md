@@ -22,6 +22,11 @@ Under `assistants.agy` in `.archon/config.yaml`:
 - `effort`: Reasoning depth (`low`, `medium`, `high`, `xhigh`).
 - `mode`: Execution mode (`default`, `accept-edits`, `plan`).
 - `sandbox`: Enable agy's OS terminal sandbox (`--sandbox`).
+- `skipPermissions`: Pass `--dangerously-skip-permissions`, so `agy` asks about no tool
+  call. Off by default. The node's tool policy is still enforced: it reaches `agy` as a
+  `PreToolUse` hook, and `agy` honours a hook denial with the flag set (verified against
+  agy 1.5.14). Only the CLI's own prompt goes away — for a node that declares no tool
+  policy, the flag then approves everything.
 - `agyBinaryPath`: Explicit path to the `agy` executable (local-only, omitted from run snapshots).
 - `agent`: Named Antigravity agent (`--agent`).
 - `additionalDirectories`: Extra workspace directories (`--add-dir`).

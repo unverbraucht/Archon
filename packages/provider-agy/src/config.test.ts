@@ -11,6 +11,7 @@ describe('agy config schemas', () => {
     effort: 'high',
     mode: 'accept-edits',
     sandbox: true,
+    skipPermissions: true,
     agyBinaryPath: '/usr/local/bin/agy',
     agent: 'reviewer',
     additionalDirectories: ['/extra/dir'],
@@ -23,6 +24,7 @@ describe('agy config schemas', () => {
     { effort: 'ultra' },
     { mode: 'turbo' },
     { sandbox: 'yes' },
+    { skipPermissions: 'yes' },
     { agyBinaryPath: '' },
     { additionalDirectories: [42] },
     { unknownKey: true },
@@ -55,6 +57,7 @@ describe('agy config schemas', () => {
       effort: 'high',
       mode: 'accept-edits',
       sandbox: true,
+      skipPermissions: true,
     });
     expect(snapshot).not.toHaveProperty('agyBinaryPath');
     expect(snapshot).not.toHaveProperty('agent');
