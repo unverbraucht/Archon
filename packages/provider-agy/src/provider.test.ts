@@ -208,7 +208,7 @@ describe('AgyProvider conformance and runtime behavior', () => {
     expect(optIn).not.toContain('--dangerously-skip-permissions');
 
     // Opted in: the CLI asks nothing, so the answer below comes from the hook alone —
-    // the CLI evaluates and honours a hook denial with this flag set (agy 1.5.14).
+    // the CLI evaluates and honours a hook denial with this flag set.
     await Array.fromAsync(
       provider.sendQuery('ping', tmpdir(), undefined, {
         assistantConfig: { ...assistantConfig, skipPermissions: true },
