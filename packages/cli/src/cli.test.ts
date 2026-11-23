@@ -34,6 +34,7 @@ import {
   isContinueSubcommand,
   rejectConfigOutsideRun,
   rejectInputFileOutsideRun,
+  rejectMessageOutsideTriggerFire,
   rejectRunFlagsOnContinue,
 } from './dispatch-guards';
 import { loadCliEnv } from './load-cli-env';
@@ -787,6 +788,15 @@ mock.module(${JSON.stringify(join(import.meta.dir, 'utils/workflow-host.ts'))}, 
     expect(rejectInputFileOutsideRun('workflow', 'run', files)).toBeUndefined();
     expect(rejectInputFileOutsideRun('workflow', 'resume', files)).toBeUndefined();
     expect(rejectInputFileOutsideRun('trigger', 'fire', undefined)).toBeUndefined();
+  });
+
+  it('refuses --message outside trigger fire', () => {
+    expect(rejectMessageOutsideTriggerFire('trigger', 'fire', 'issue #23')).toBeUndefined();
+    expect(rejectMessageOutsideTriggerFire('trigger', 'list', 'issue #23')).toBe(
+      'Error: --message can only be used with trigger fire.'
+    );
+    expect(rejectMessageOutsideTriggerFire('workflow', 'run', 'issue #23')).toBeDefined();
+    expect(rejectMessageOutsideTriggerFire('trigger', 'fire', undefined)).toBeUndefined();
   });
 
   it('accepts config flags on their owning commands', () => {
