@@ -66,10 +66,13 @@ interface AcpPromptResult {
 }
 
 function buildAcpArgs(config: AgyProviderDefaults, hookDir: string | undefined): string[] {
-  // Permission requests stay on: the ACP client answers them from the node's tool
-  // policy, so `allowed_tools` / `denied_tools` are enforced natively instead of only
-  // through hook discovery. `--dangerously-skip-permissions` would remove that channel.
+  // Permission requests stay on unless the operator opts out: the ACP client answers them
+  // from the node's tool policy, so `allowed_tools` / `denied_tools` are enforced twice,
+  // natively and through the hook below. `skipPermissions` removes the native channel
+  // because the CLI then asks nothing; the hook is written either way, so the policy still
+  // applies — and the CLI honours a hook denial even with the flag set.
   const args = ['acp', '--stdio'];
+  if (config.skipPermissions === true) args.push('--dangerously-skip-permissions');
   if (config.includeDefaultCustomizations === false) {
     args.push('--include-default-customizations=false');
   }

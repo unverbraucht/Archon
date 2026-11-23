@@ -335,6 +335,7 @@ assistants:
     effort: high                     # low | medium | high | xhigh
     mode: default                    # default | accept-edits | plan
     sandbox: true                    # pass agy's --sandbox (terminal restrictions)
+    skipPermissions: false           # true: pass --dangerously-skip-permissions (see below)
     agent: my-agent                  # a named Antigravity agent (--agent)
     additionalDirectories:           # extra workspace roots (--add-dir)
       - /path/to/shared-checkout
@@ -342,7 +343,15 @@ assistants:
     includeDefaultCustomizations: false # default true; false disables agy's built-in defaults
 ```
 
-`model`, `effort` and `mode` are carried in a run snapshot. The path, named agent, extra directories and customization toggle are local to the machine that runs the node. The workflow `sandbox:` field is Claude's object form and is not supported here; use `assistants.agy.sandbox` for Antigravity's toggle.
+#### Approving without prompts
+
+`mode: accept-edits` already approves file edits; commands still ask. `skipPermissions: true` passes `agy`'s `--dangerously-skip-permissions`, so the CLI asks about nothing — every edit and command is approved without a prompt.
+
+It does not remove Archon's governance. The node's `allowed_tools` / `denied_tools` still reach `agy` as a `PreToolUse` hook, and `agy` evaluates and honours a hook denial with the flag set, so a node's tool policy is enforced exactly as before; only the CLI's own prompt disappears. A node that declares no tool policy has nothing to deny, so there the flag means what it says. Leave it off unless an operator decides this install trusts its unattended nodes; it is an install-level trust setting, not a workflow field.
+
+`mode: auto` and `effort: max` exist on the `agy` command line but not in the ACP session: the ACP server offers `default`, `accept-edits`, `plan` and `low`, `medium`, `high`, `xhigh`, so those two values are refused rather than sent and lost.
+
+`model`, `effort`, `mode` and `skipPermissions` are carried in a run snapshot. The path, named agent, extra directories and customization toggle are local to the machine that runs the node. The workflow `sandbox:` field is Claude's object form and is not supported here; use `assistants.agy.sandbox` for Antigravity's toggle.
 
 ## OpenCode
 
