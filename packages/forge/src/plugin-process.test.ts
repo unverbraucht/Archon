@@ -32,7 +32,22 @@ describe('forge plugin process', () => {
       unrelated: null,
       token: 'present',
       original: null,
+      plainHttpHosts: null,
     });
+  });
+
+  test('passes the computed plain-http hosts and never a stray variable of the same name', async () => {
+    const listed = await runPluginProcess(candidate('environment'), [], {
+      env: { ...process.env, ARCHON_FORGE_PLAIN_HTTP_HOSTS: 'ambient.example' },
+      plainHttpHosts: ['nas.example:3864', 'other.example'],
+    });
+    expect(JSON.parse(listed.stdout).plainHttpHosts).toBe('nas.example:3864,other.example');
+
+    // The list comes from `forge.hosts`; a process env value is not an operator interface.
+    const ambient = await runPluginProcess(candidate('environment'), [], {
+      env: { ...process.env, ARCHON_FORGE_PLAIN_HTTP_HOSTS: 'ambient.example' },
+    });
+    expect(JSON.parse(ambient.stdout).plainHttpHosts).toBeNull();
   });
 
   test('redacts a token from failed process diagnostics', async () => {

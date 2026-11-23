@@ -54,6 +54,17 @@ forge:
       token_env: FORGE_EXAMPLE_TOKEN
 ```
 
+A self-hosted instance on a LAN is often reached over plain http, and named with a port. Both are the host's, not a remote's, so `scheme: http` declares it and every other host is reached over https:
+
+```yaml
+forge:
+  hosts:
+    nas.example:3864:
+      plugin: forgejo
+      scheme: http
+      token_env: NAS_FORGE_TOKEN
+```
+
 A source checkout and Docker run the plugin from `packages/forge-forgejo` with no install step, as they do for GitHub. With a release binary:
 
 ```sh
