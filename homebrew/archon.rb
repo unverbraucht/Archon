@@ -52,7 +52,7 @@ class Archon < Formula
       Archon ships without AI providers. Add the ones you use:
         archon setup
       or directly:
-        archon provider add <claude|codex|pi>
+        archon provider add <claude|codex|pi|agy>
 
       Adding a provider connects Archon to your agent CLI or SDK; it does not install that CLI.
 

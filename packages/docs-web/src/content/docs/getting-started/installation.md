@@ -10,7 +10,7 @@ sidebar:
 ## Quick Install
 
 Release binaries ship without AI providers. The quick installers ask which of
-Claude, Codex and Pi to add and run `archon provider add` for your
+Claude, Codex, Pi and Antigravity to add and run `archon provider add` for your
 selection; Homebrew prints the command instead. See [Providers](#providers).
 
 ### macOS / Linux
@@ -48,7 +48,7 @@ irm https://archon.diy/install.ps1 | iex
 
 ```bash
 brew install coleam00/archon/archon
-archon setup        # or: archon provider add <claude|codex|pi>
+archon setup        # or: archon provider add <claude|codex|pi|agy>
 ```
 
 ### Docker
@@ -83,7 +83,7 @@ recorded under `~/.archon/plugins/`:
 
 ```bash
 archon provider add codex          # one provider
-archon provider add claude codex pi
+archon provider add claude codex pi agy
 ```
 
 `archon setup` asks the same question and then walks through each provider's
@@ -104,7 +104,7 @@ pin one with `VERSION`, skip the provider step with an empty selection
 (`--providers=` or `-Providers ''`); otherwise the installer runs a command that
 release does not have and exits with an error.
 
-Docker images and source checkouts run Claude, Codex and Pi from source and need
+Docker images and source checkouts run Claude, Codex, Pi and Antigravity from source and need
 no install step. They run the GitHub forge plugin from source as well; a release
 binary uses the one `archon plugin add coleam00/Archon/plugins/forge-github` installs.
 

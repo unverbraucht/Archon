@@ -35,7 +35,8 @@ before any node starts when a node that can call a provider resolves to one with
 cost reporting, since the ceiling could not be enforced.
 
 The columns are the providers built from this repository. Release binaries install
-Claude, Codex and Pi as provider plugins, with the same capabilities. A third-party
+Claude, Codex, Pi and Antigravity as provider plugins, with the same capabilities.
+A third-party
 provider plugin declares its capabilities in its install-time descriptor and is not
 a column in this generated table. The same pre-spend capability checks apply.
 
@@ -95,6 +96,43 @@ for the background-start admission and observation cutoff rules.
 | In-process native tools | ✅ | ✅ | ✅ |
 | Container exec (folder-project container backend) | ✅ | ❌ | ❌ |
 | Strict-mode `required` coverage (every key in `properties` MUST appear in `required`) | ❌ | ✅ | ❌ |
+- `copilot` — Copilot (GitHub) *(community provider, [deprecated](/getting-started/ai-assistants/#deprecated-providers))*
+- `agy` — Antigravity (agy)
+
+## Capabilities
+
+| Capability | `claude` | `codex` | `opencode` | `pi` | `copilot` | `agy` |
+| --- | --- | --- | --- | --- | --- | --- |
+| Background work observation | reported | reported | unobserved | none | unobserved | unobserved |
+| Session resume | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Immutable session fork (`context.resume`, cross-run `persist_session` and `context: same`) | ✅ | ✅ | ❌ | ✅ | ❌ | ❌ |
+| Engine message to a stalled session | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ |
+| MCP servers (`mcp:`) | ✅ | ✅ | ❌ | ❌ | ✅ | ❌ |
+| Hooks (`hooks:`) | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Skills (`skills:`) | ✅ | ❌ | ❌ | ✅ | ✅ | ❌ |
+| Plugins (`plugins:`) | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ |
+| Inline sub-agents (`agents:`) | ✅ | ❌ | ✅¹ | ❌ | ✅ | ❌ |
+| Tool restrictions (`allowed_tools`/`denied_tools`) | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ |
+| Structured output (`output_format`) | **enforced** | **enforced** | **enforced** | best-effort | best-effort | best-effort |
+| Structured-output correction (Archon asks again on a schema miss) | — | same session | — | fresh session | fresh session | fresh session |
+| Env injection (`env:`) | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ |
+| Spend limit (`maxBudgetUsd`) | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Cost reporting (`costUsd`) | ✅ | ❌ | ✅ | ✅ | ❌ | ❌ |
+| Token reporting | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Stop reason reporting | ✅ | ❌ | ✅ | ✅ | ❌ | ✅ |
+| Turn count reporting | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Resolved model reporting | ✅ | ❌ | ✅ | ✅ | ❌ | ✅ |
+| Effort control (`effort`) | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ |
+| Fallback model (`fallbackModel`) | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Sandbox (`sandbox`) | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Setting sources (`settingSources`) | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| In-process native tools | ✅ | ✅ | ❌ | ✅ | ❌ | ❌ |
+| Container exec (folder-project container backend) | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Strict-mode `required` coverage (every key in `properties` MUST appear in `required`) | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ |
+
+## Caveats
+
+- ¹ `opencode` — Inline sub-agents (`agents:`) — Config-file-based agent selection (named agents from `opencode.json`) with per-call model/tools overrides — not inline sub-agent definitions.
 
 ## Legend
 

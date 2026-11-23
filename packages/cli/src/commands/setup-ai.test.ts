@@ -194,6 +194,7 @@ describe('setup provider selection', () => {
         'claude',
         'codex',
         'pi',
+        'agy',
       ]);
     } finally {
       prompt.mockRestore();

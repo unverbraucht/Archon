@@ -938,6 +938,7 @@ test.each([
       workflow,
       '/project'
     )
+<<<<<<< HEAD
   ).rejects.toThrow('No providers installed. Run: archon provider add <claude|codex|pi>');
 });
 
@@ -971,11 +972,20 @@ test.each([
   expect(() =>
     resolveDryRunAiProfile(
       providerRegistry,
+=======
+  ).rejects.toThrow('No providers installed. Run: archon provider add <claude|codex|pi|agy>');
+  const deprecatedOnly = providerRegistry.list().filter(provider => provider.deprecationNotice);
+  expect(deprecatedOnly.map(provider => provider.id).sort()).toEqual(['copilot', 'opencode']);
+  await expect(
+    prepareRunAiConfiguration(
+      { ...deps, providers: { get: () => undefined, list: () => deprecatedOnly } },
+>>>>>>> 4f94b787d (Antigravity (agy) is a maintained provider)
       workflow,
       withAlias,
       buildBaseAiProfile({}, withAlias),
       undefined
     )
+<<<<<<< HEAD
   ).toThrow(message);
   expect(deps.getAgentProvider).not.toHaveBeenCalled();
 });
@@ -1079,6 +1089,9 @@ test('run and dry run refuse an included fan-out body on a provider that is not 
     )
   ).toThrow("Unknown provider: 'retired'");
   expect(deps.getAgentProvider).not.toHaveBeenCalled();
+=======
+  ).rejects.toThrow('No providers installed. Run: archon provider add <claude|codex|pi|agy>');
+>>>>>>> 4f94b787d (Antigravity (agy) is a maintained provider)
 });
 
 test('an unset default permits deterministic nodes and explicitly selected AI nodes', async () => {

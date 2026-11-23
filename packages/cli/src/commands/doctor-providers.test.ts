@@ -10,10 +10,29 @@ describe('provider diagnostics', () => {
     );
     expect(check.status).toBe('fail');
     expect(check.message).toContain(
-      'No providers installed. Run: archon provider add <claude|codex|pi>'
+      'No providers installed. Run: archon provider add <claude|codex|pi|agy>'
     );
     expect(check.message).toContain('it does not install that CLI.');
     expect(await doctorCommand([async () => check])).toBe(1);
+  });
+
+  it('only deprecated bundled providers warns and names the add command', async () => {
+    const { registerOpencodeProvider } = await import('@archon/providers/community/opencode');
+    const { providerRegistry } = await import('@archon/providers');
+    registerOpencodeProvider();
+    const opencode = providerRegistry.get('opencode');
+    if (!opencode) throw new Error('OpenCode did not register');
+    const check = await checkInstalledProviders(
+      { get: () => undefined, list: () => [opencode] },
+      async () => ({ versions: new Map(), notices: [] })
+    );
+    expect(check).toEqual({
+      label: 'Installed providers',
+      status: 'warn',
+      message:
+        'No providers installed. Run: archon provider add <claude|codex|pi|agy>\n    ' +
+        'Adding a provider connects Archon to your agent CLI or SDK; it does not install that CLI.',
+    });
   });
 
   it('maps provider statuses, preserves remedies, and forwards its configured defaults', async () => {

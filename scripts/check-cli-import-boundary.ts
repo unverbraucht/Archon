@@ -112,7 +112,12 @@ function forbiddenBundleInput(input: string): boolean {
   );
 }
 
+<<<<<<< HEAD
 // Release binaries load Claude, Codex and Pi from installed provider plugins.
+=======
+// Release binaries load Claude, Codex, Pi and Antigravity from installed provider plugins. OpenCode
+// and Copilot stay bundled in process until community plugins replace them (#3684).
+>>>>>>> 4f94b787d (Antigravity (agy) is a maintained provider)
 // Codex has no bundled npm SDK (its provider drives the spawned codex binary), so its
 // in-process provider module is the evidence that Codex was bundled.
 const MAINTAINED_PROVIDER_IMPLEMENTATIONS = MAINTAINED_PROVIDER_IDS.map(id =>
