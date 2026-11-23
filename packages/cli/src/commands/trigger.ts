@@ -31,6 +31,7 @@ import {
 import {
   assertItemOptions,
   fireBindingFile,
+  fireMessage,
   fireStartOverrides,
   readEventInputs,
   type FireFlagOptions,
@@ -88,6 +89,10 @@ type TriggerOptions = FireFlagOptions & {
   owner?: string;
   yes?: boolean;
   limit?: string;
+  deliveryId?: string;
+  inputs?: string;
+  item?: string;
+  noItem?: boolean;
 };
 
 /**
@@ -334,6 +339,9 @@ async function triggerFire(
   const priority = await firePriority(host, options, recorded, itemKey, config.binding.launch.cwd);
   const binding = {
     ...config.binding,
+    // A fire's title overrides the binding's for this start only: the revision below still
+    // digests the binding as the file declares it, so a title is not a configuration change.
+    ...fireMessage(options),
     ...(eventInputs !== undefined ? { eventInputs } : {}),
     ...(startOverrides === undefined ? {} : { startOverrides }),
     bindingRevision: triggerRevision(config),

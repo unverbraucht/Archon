@@ -236,6 +236,7 @@ export async function runTrigger({
       item: typeof values.item === 'string' ? values.item : undefined,
       noItem: values['no-item'] === true,
       priority: values.priority === true,
+      message: typeof values.message === 'string' ? values.message : undefined,
       limit: typeof values.limit === 'string' ? values.limit : undefined,
       yes: values.yes === true,
     },

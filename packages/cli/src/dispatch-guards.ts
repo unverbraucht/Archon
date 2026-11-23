@@ -114,6 +114,21 @@ export function rejectWorkflowSourceOutsideReaders(
   return 'Error: --workflow-source can only be used with workflow run, validate workflows, pack bindings, or pack graph.';
 }
 
+/**
+ * Refuses `--message` anywhere but `trigger fire`. It names one start's title, which only a
+ * fire can give: a hand run states its message as the positional argument, and a binding
+ * declares its own default, so any other command would take the flag and drop it.
+ */
+export function rejectMessageOutsideTriggerFire(
+  command: string | undefined,
+  subcommand: string | undefined,
+  message: unknown
+): string | undefined {
+  if (message === undefined) return undefined;
+  if (command === 'trigger' && subcommand === 'fire') return undefined;
+  return 'Error: --message can only be used with trigger fire.';
+}
+
 /** The flags another command would otherwise ignore, refused before any command runs. */
 export function rejectRunFlagsOutsideRun(
   command: string | undefined,
@@ -123,11 +138,13 @@ export function rejectRunFlagsOutsideRun(
     'config-from-run'?: unknown;
     'input-file'?: unknown;
     'workflow-source'?: unknown;
+    message?: unknown;
   }
 ): string | undefined {
   return (
     rejectConfigOutsideRun(command, subcommand, values.config, values['config-from-run']) ??
     rejectInputFileOutsideRun(command, subcommand, values['input-file']) ??
-    rejectWorkflowSourceOutsideReaders(command, subcommand, values['workflow-source'])
+    rejectWorkflowSourceOutsideReaders(command, subcommand, values['workflow-source']) ??
+    rejectMessageOutsideTriggerFire(command, subcommand, values.message)
   );
 }
