@@ -94,6 +94,8 @@ const commandArgOptions = {
   // `trigger fire --priority`, and `workflow priority --clear`.
   priority: { type: 'boolean' },
   clear: { type: 'boolean' },
+  // `trigger fire --message <text>`: the title this one start records.
+  message: { type: 'string' },
   all: { type: 'boolean' },
   // `workflow status --lost`: only the runs whose recorded owner does not answer.
   lost: { type: 'boolean' },

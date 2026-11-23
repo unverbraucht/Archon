@@ -43,7 +43,12 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { sealWorkflowRunConfig } from '@archon/core/config';
-import { isContinueSubcommand, rejectFlags, rejectRunFlagsOnContinue } from './dispatch-guards';
+import {
+  isContinueSubcommand,
+  rejectFlags,
+  rejectMessageOutsideTriggerFire,
+  rejectRunFlagsOnContinue,
+} from './dispatch-guards';
 import { loadCliEnv } from './load-cli-env';
 import { shouldShowUpdateNotice } from './run-cli';
 import { helpEntries } from './help';
@@ -696,6 +701,15 @@ describe('workflow run config argument', () => {
       }
     }
   );
+
+  it('refuses --message outside trigger fire', () => {
+    expect(rejectMessageOutsideTriggerFire('trigger', 'fire', 'issue #23')).toBeUndefined();
+    expect(rejectMessageOutsideTriggerFire('trigger', 'list', 'issue #23')).toBe(
+      'Error: --message can only be used with trigger fire.'
+    );
+    expect(rejectMessageOutsideTriggerFire('workflow', 'run', 'issue #23')).toBeDefined();
+    expect(rejectMessageOutsideTriggerFire('trigger', 'fire', undefined)).toBeUndefined();
+  });
 
   it('resolves a relative config path from the requested subdirectory cwd', async () => {
     const repo = mkdtempSync(join(tmpdir(), 'archon-cli-config-cwd-'));
