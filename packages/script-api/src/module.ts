@@ -455,6 +455,13 @@ export interface TriggerFireOptions {
    * Left out, a fire from a run on an item inherits it.
    */
   readonly item?: string | null;
+  /**
+   * The run config this one start uses (`--start-config`), outranking the config the item
+   * carries. Relative to the binding's `launch.cwd`, as the flag is.
+   */
+  readonly startConfig?: string;
+  /** Drop the config the item carries for this start (`--no-inherit-config`). */
+  readonly noInheritConfig?: boolean;
 }
 
 /** A fire's receipt and the admission its binding's request got; null when it got none. */
@@ -485,8 +492,19 @@ export const trigger = {
         : options.item === null
           ? ['--no-item']
           : ['--item', options.item];
+    const config = options.startConfig === undefined ? [] : ['--start-config', options.startConfig];
+    const noInherit = options.noInheritConfig === true ? ['--no-inherit-config'] : [];
     const answer = withJsonFile(sorted, path =>
-      archon('trigger fire', ['--config', binding, ...delivery, ...item, '--inputs', path])
+      archon('trigger fire', [
+        '--config',
+        binding,
+        ...delivery,
+        ...item,
+        ...config,
+        ...noInherit,
+        '--inputs',
+        path,
+      ])
     );
     const receipt = answer.value;
     if (answer.code !== 0 || !isRecord(receipt) || typeof receipt.id !== 'string')

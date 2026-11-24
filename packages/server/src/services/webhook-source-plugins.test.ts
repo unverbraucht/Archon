@@ -163,6 +163,22 @@ describe('webhook source plugin host', () => {
     }
   );
 
+  test('refuses a binding that chooses its own run config, before persistence', async () => {
+    const chosen = acceptance();
+    chosen.bindings[0].runConfigOverride = { kind: 'file', path: '/tmp/anywhere.yaml' };
+    const { configPath } = await fixture({ status: 'received', acceptance: chosen });
+    const acceptReceipt = mock(async () => ({ receiptId: 'unused', replay: false }));
+    const host = await loadWebhookSourcePlugins(configPath, {
+      acceptReceipt,
+      isKnownUser: mock(async () => true),
+      hasDeliveryReceipt: async () => false,
+    });
+    await expect(
+      host.receive('source-1', { body: '', headers: {}, receivedAt: new Date().toISOString() })
+    ).rejects.toThrow('failed to normalize');
+    expect(acceptReceipt).not.toHaveBeenCalled();
+  });
+
   test('returns malformed only after the durable receipt is accepted', async () => {
     const malformed: SourceReceiptAcceptance = {
       ...acceptance(),

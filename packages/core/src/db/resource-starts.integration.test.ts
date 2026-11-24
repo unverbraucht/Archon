@@ -595,7 +595,7 @@ describe('durable resource starts', () => {
     ).toHaveLength(2);
   });
 
-  test('a binding with event inputs and a checkout hand-off stays readable by the v0.11.1 intent schema', async () => {
+  test('a binding with event inputs, a checkout hand-off and a run-config choice stays readable by the v0.11.1 intent schema', async () => {
     // The keys and strictness of v0.11.1's resourceStartBindingIntentSchema, which parses
     // the `intent` column. A shipped reader, so it is frozen here, not derived from today's.
     const shippedIntentSchema = z
@@ -649,6 +649,7 @@ describe('durable resource starts', () => {
           },
           eventInputs: { count: 42 },
           checkoutFrom: handoff,
+          runConfigOverride: { kind: 'file', path: '/tmp/lane-flash.yaml' },
         },
       ],
     });
@@ -658,12 +659,13 @@ describe('durable resource starts', () => {
       intent: string;
       event_input_names: string | null;
       checkout_from: string | null;
+      run_config_override: string | null;
     };
     let stored: StoredBinding | null;
     try {
       stored = raw
         .query<StoredBinding, SQLQueryBindings[]>(
-          'SELECT intent, event_input_names, checkout_from FROM remote_agent_start_receipt_bindings WHERE receipt_id = ?'
+          'SELECT intent, event_input_names, checkout_from, run_config_override FROM remote_agent_start_receipt_bindings WHERE receipt_id = ?'
         )
         .get(receiptId);
     } finally {
@@ -681,6 +683,10 @@ describe('durable resource starts', () => {
     expect(restored?.launch.inputs).toEqual({ mode: 'nightly' });
     expect(restored?.eventInputs).toEqual({ count: 42 });
     expect(restored?.checkoutFrom).toEqual(handoff);
+    expect(restored?.runConfigOverride).toEqual({
+      kind: 'file',
+      path: '/tmp/lane-flash.yaml',
+    });
   });
 
   test('preparation completion and admission share one commit', async () => {

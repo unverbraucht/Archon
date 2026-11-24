@@ -19,6 +19,7 @@ import {
   type OnBinding,
 } from '@archon/core/workflows/run-ended';
 import { asksSettledTriggerCheck } from '@archon/core/workflows/asks-settled';
+import { loadWorkflowRunConfigFile } from '@archon/core/config';
 import { registeredProjectKeyForPath } from '@archon/core/services/codebase-checkout-resolver';
 import { sanitizeCredentials } from '@archon/core/utils/credential-sanitizer';
 import {
@@ -37,6 +38,7 @@ import {
   describeInstallHold,
   mappedItemKey,
   resourceStartBindingIntentSchema,
+  type RunConfigOverride,
   RUN_SOURCE_ACTOR,
   requestingRun,
   triggerConfigSchema,
@@ -95,6 +97,27 @@ async function assertKnownRunAsUser(host: WorkflowHost, config: TriggerConfig): 
 }
 
 /**
+ * The run-config choice this fire records, as the binding intent carries it. `--start-config`
+ * names a file, resolved from the binding's cwd the way `workflow run --config` resolves from
+ * its launch cwd, and read here so an unreadable or invalid file refuses the fire before a
+ * receipt exists; preparation reads it again, which is where it is used. A redelivery keeps
+ * the choice of its first acceptance, so it reads nothing.
+ */
+async function fireRunConfigOverride(
+  options: TriggerOptions,
+  config: TriggerConfig,
+  recorded: boolean
+): Promise<RunConfigOverride | undefined> {
+  if (options.noInheritConfig === true) return { kind: 'binding' };
+  if (options.startConfig === undefined) return undefined;
+  const path = isAbsolute(options.startConfig)
+    ? options.startConfig
+    : resolve(config.binding.launch.cwd, options.startConfig);
+  if (!recorded) await loadWorkflowRunConfigFile(path);
+  return { kind: 'file', path };
+}
+
+/**
  * The messages behind drain failures, for the operator's terminal. The store keeps only
  * the failed stage because configuration and provider errors can carry credentials, so
  * the text is redacted with the same policy as subprocess output before it is shown.
@@ -136,6 +159,10 @@ type TriggerOptions = {
   noItem?: boolean;
   /** The title this one fire records, in place of the binding's message. */
   message?: string;
+  /** `--start-config`: the run config this one start uses, outranking the item's own. */
+  startConfig?: string;
+  /** `--no-inherit-config`: drop the config the item carries, so the binding's applies. */
+  noInheritConfig?: boolean;
 };
 
 /**
@@ -344,6 +371,10 @@ async function triggerFire(
     throw new Error(
       `${options.config} takes its checkout from the run that left the asks (on.asksSettled.checkout), so a fire has none to give it. To start '${config.binding.launch.workflowName}' on that checkout by hand, run archon workflow run ${config.binding.launch.workflowName} --adopt <holder-run-id> --item <key>, naming the run that holds the checkout: metadata.asks_checkout.handoff.runId in archon workflow get <asking-run-id> --json, which after a read-only asking stage is the run it was given, not the asking run. When asks_checkout records a refusal, or none, no checkout is left: run the asking workflow again on the item. Pass an --input <name>=<value> for each input the file maps (${mappedNames(config.on.asksSettled.inputs)}): --adopt carries the checkout, not the answers. Read the answers from archon workflow runs --item <key> --json (its answers of kind 'ask': the asking run's for an input read from { answers: true }, all of them for { item: answers }) and the asking run's inputs from archon workflow get <asking-run-id> --json.`
     );
+  if (options.startConfig !== undefined && options.noInheritConfig === true)
+    throw new Error(
+      '--start-config already outranks the config the item carries, so --no-inherit-config adds nothing: pass one of them.'
+    );
   const sourceActor = await requestingSourceActor(host, env);
   // A redelivery keeps the binding snapshot of its first acceptance, so today's users
   // must not turn a recorded delivery into a failure; the store answers replay or
@@ -354,6 +385,7 @@ async function triggerFire(
     options.deliveryId !== undefined &&
     (await host.deps.store.hasStartReceiptForDelivery(config.sourceInstanceId, options.deliveryId));
   if (!recorded) await assertKnownRunAsUser(host, config);
+  const runConfigOverride = await fireRunConfigOverride(options, config, recorded);
   const itemKey = await fireItemKey({
     config,
     explicit: options.item,
@@ -368,6 +400,7 @@ async function triggerFire(
     // digests the binding as the file declares it, so a title is not a configuration change.
     ...(options.message === undefined ? {} : { message: options.message }),
     ...(eventInputs !== undefined ? { eventInputs } : {}),
+    ...(runConfigOverride === undefined ? {} : { runConfigOverride }),
     bindingRevision: createHash('sha256').update(JSON.stringify(config.binding)).digest('hex'),
   };
   const receipt = await host.deps.store

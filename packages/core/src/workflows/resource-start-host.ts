@@ -348,6 +348,32 @@ async function bindingItemRunConfig(
   return found ? itemRunConfig(itemKey, found.runs) : undefined;
 }
 
+/**
+ * The run config this start carries. A fire's `runConfigOverride` is the operator's decision
+ * about this one start, so it outranks the config the item carries, as `--config` does for
+ * `workflow run`; `binding` drops the inherited config instead, leaving the binding's
+ * `configSource`. Without one, the item's own config wins over `configSource`: a binding
+ * file's config is written once for the install (`pack bindings --config`), a default for an
+ * item's first run, not a change to this item's config.
+ *
+ * Every path reads a file, and an unreadable one throws here rather than letting the start
+ * run on a config the record does not name.
+ */
+async function bindingRunConfig(
+  host: WorkflowHost,
+  intent: ResourceStartBindingIntent,
+  receiptId: string
+): Promise<WorkflowRunConfigInput | undefined> {
+  if (intent.runConfigOverride?.kind === 'file') {
+    return await loadWorkflowRunConfigFile(intent.runConfigOverride.path);
+  }
+  const declared = intent.launch.configSource
+    ? await loadWorkflowRunConfigFile(intent.launch.configSource)
+    : undefined;
+  if (intent.runConfigOverride?.kind === 'binding') return declared;
+  return (await bindingItemRunConfig(host, intent, receiptId)) ?? declared;
+}
+
 async function prepareClaimedBinding(
   host: WorkflowHost,
   intent: ResourceStartBindingIntent,
@@ -359,14 +385,7 @@ async function prepareClaimedBinding(
       throw new Error('The configured run-as user no longer exists.');
     }
     stage = 'run_configuration';
-    // The item's own config wins over `configSource`: a binding file's config is written
-    // once for the install (`pack bindings --config`), a default for an item's first run,
-    // not a change to this item's config.
-    const runConfig =
-      (await bindingItemRunConfig(host, intent, identity.receiptId)) ??
-      (intent.launch.configSource
-        ? await loadWorkflowRunConfigFile(intent.launch.configSource)
-        : undefined);
+    const runConfig = await bindingRunConfig(host, intent, identity.receiptId);
     stage = 'launch_preparation';
     return await prepareBinding(host, intent, identity, runConfig);
   } catch (error) {

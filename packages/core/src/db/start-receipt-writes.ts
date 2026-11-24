@@ -95,16 +95,20 @@ async function insertReceiptBindings(
   recorded: SourceReceiptAcceptance
 ): Promise<void> {
   for (const binding of recorded.bindings) {
+    const stored = storableIntent(binding);
     await query(
       `INSERT INTO remote_agent_start_receipt_bindings
-       (receipt_id,binding_id,binding_revision,host_id,intent,event_input_names,checkout_from,item_key,preparation_status)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'pending')`,
+       (receipt_id,binding_id,binding_revision,host_id,intent,event_input_names,checkout_from,run_config_override,item_key,preparation_status)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'pending')`,
       [
         recorded.receipt.id,
         binding.bindingId,
         binding.bindingRevision,
         binding.hostId,
-        ...storableIntent(binding),
+        stored.intent,
+        stored.eventInputNames,
+        stored.checkoutFrom,
+        stored.runConfigOverride,
         binding.itemKey ?? null,
       ]
     );
@@ -131,22 +135,37 @@ async function insertReceiptBindings(
  * always did) and their names go to `event_input_names`. A checkout hand-off goes to
  * `checkout_from`; `launch.isolation` already names its branch, so an older binary starts
  * the stage on that branch without the commit pin or a read-only copy. The binding's item
- * key goes to its own `item_key` column. `readStoredIntent` reverses it.
+ * key goes to its own `item_key` column, and the fire's run-config override to
+ * `run_config_override`, where an older binary runs the start on the config it would have
+ * chosen anyway. `readStoredIntent` reverses all of it.
  */
-function storableIntent(
-  binding: ResourceStartBindingIntent
-): [string, string | null, string | null] {
+function storableIntent(binding: ResourceStartBindingIntent): {
+  intent: string;
+  eventInputNames: string | null;
+  checkoutFrom: string | null;
+  runConfigOverride: string | null;
+} {
   // A wake is resolved before a binding is written (`resolveWakes`); none is ever stored.
-  const { eventInputs, checkoutFrom, itemKey: _itemKey, wake: _wake, ...intent } = binding;
-  const handoff = checkoutFrom ? JSON.stringify(checkoutFrom) : null;
+  const {
+    eventInputs,
+    checkoutFrom,
+    itemKey: _itemKey,
+    runConfigOverride,
+    wake: _wake,
+    ...intent
+  } = binding;
+  const stored = {
+    checkoutFrom: checkoutFrom ? JSON.stringify(checkoutFrom) : null,
+    runConfigOverride: runConfigOverride ? JSON.stringify(runConfigOverride) : null,
+  };
   if (!eventInputs || Object.keys(eventInputs).length === 0)
-    return [JSON.stringify(intent), null, handoff];
-  return [
-    JSON.stringify({
+    return { intent: JSON.stringify(intent), eventInputNames: null, ...stored };
+  return {
+    intent: JSON.stringify({
       ...intent,
       launch: { ...intent.launch, inputs: { ...intent.launch.inputs, ...eventInputs } },
     }),
-    JSON.stringify(Object.keys(eventInputs)),
-    handoff,
-  ];
+    eventInputNames: JSON.stringify(Object.keys(eventInputs)),
+    ...stored,
+  };
 }

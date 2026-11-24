@@ -164,6 +164,12 @@ test('trigger.fire names the item, declines one, or leaves the host to inherit i
   expect(sent({ item: 'item-2' })).toEqual([...config, '--item', 'item-2']);
   expect(sent({ item: null })).toEqual([...config, '--no-item']);
   expect(sent({})).toEqual(config);
+  expect(sent({ startConfig: '/configs/flash.yaml' })).toEqual([
+    ...config,
+    '--start-config',
+    '/configs/flash.yaml',
+  ]);
+  expect(sent({ noInheritConfig: true })).toEqual([...config, '--no-inherit-config']);
 });
 
 test('notice sends its text after the labels, and a refusal is the host error', () => {

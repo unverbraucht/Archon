@@ -428,6 +428,25 @@ export function readAsksCheckout(run: {
     : { refused: `run '${run.id}' has an invalid recorded ${ASKS_CHECKOUT_METADATA_KEY}` };
 }
 
+/**
+ * The run config this one start uses, in place of the config the item carries. `file` names a
+ * config the operator passed to `trigger fire --start-config`, and outranks both the item's
+ * config and the binding's `launch.configSource`, the way `--config` does for
+ * `workflow run`. `binding` is `--no-inherit-config`: it drops what the item inherited, so the
+ * binding's `configSource` (or the install's own config) applies.
+ *
+ * A fire is the only producer. A binding file cannot declare one — which config a start uses
+ * is the operator's decision about that start, not part of the binding — and a source plugin
+ * cannot set one, since a plugin's binding is a template for many starts, not a lever on this
+ * one. The SQL store keeps it out of the `intent` column, which older binaries parse strictly;
+ * see `storableIntent` in core's start-receipt-writes.
+ */
+export const runConfigOverrideSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('file'), path: z.string().min(1) }).strict(),
+  z.object({ kind: z.literal('binding') }).strict(),
+]);
+export type RunConfigOverride = z.infer<typeof runConfigOverrideSchema>;
+
 /** See `wake` on `resourceStartBindingIntentSchema`. */
 export const bindingWakeSchema = z
   .object({
@@ -502,6 +521,8 @@ export const resourceStartBindingIntentSchema = z
      * `storableIntent` in core's start-receipt-writes.
      */
     checkoutFrom: checkoutHandoffSchema.optional(),
+    /** See `runConfigOverrideSchema`; the fire's own choice for this start. */
+    runConfigOverride: runConfigOverrideSchema.optional(),
     /**
      * A source plugin's binding that wakes waiting work: the open wait `wait` a run of
      * `workflowName` left, on an item of the project this binding launches in, whose `about`
@@ -756,6 +777,7 @@ export const triggerConfigSchema = z
       eventInputs: true,
       checkoutFrom: true,
       itemKey: true,
+      runConfigOverride: true,
       wake: true,
     }),
     item: itemMappingSchema.optional(),

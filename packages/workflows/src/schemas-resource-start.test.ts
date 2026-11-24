@@ -150,6 +150,48 @@ describe('resource start receipt origin in run metadata', () => {
   });
 });
 
+describe("a start's run-config choice", () => {
+  test("a trigger file cannot declare one, and a start is a file or the binding's own", async () => {
+    const { runConfigOverrideSchema, resourceStartBindingIntentSchema, triggerConfigSchema } =
+      await import('./schemas/resource-start');
+    const binding = {
+      bindingId: 'b',
+      bindingRevision: null,
+      hostId: 'h',
+      runAsUserId: 'u',
+      resource: 'r',
+      overlap: 'queue',
+      launch: { cwd: '/repo', workflowName: 'w', inputs: {}, isolation: { kind: 'default' } },
+    };
+    const file = (extra: Record<string, unknown>) => ({
+      version: 1,
+      sourceInstanceId: 'source',
+      binding: { ...binding, ...extra },
+    });
+
+    // Which config a start uses is the operator's decision about that start, so a binding
+    // file cannot carry it: the field is not part of the file's shape at all.
+    const declared = triggerConfigSchema.safeParse(
+      file({ runConfigOverride: { kind: 'file', path: '/repo/flash.yaml' } })
+    );
+    expect(declared.success).toBe(false);
+
+    for (const override of [
+      { kind: 'file', path: '/repo/flash.yaml' },
+      { kind: 'binding' },
+    ] as const) {
+      expect(runConfigOverrideSchema.parse(override)).toEqual(override);
+      expect(
+        resourceStartBindingIntentSchema.safeParse({ ...binding, runConfigOverride: override })
+          .success
+      ).toBe(true);
+    }
+    // A kind nobody reads, and a file with no path, are refused rather than guessed at.
+    expect(runConfigOverrideSchema.safeParse({ kind: 'install' }).success).toBe(false);
+    expect(runConfigOverrideSchema.safeParse({ kind: 'file', path: '' }).success).toBe(false);
+  });
+});
+
 describe('item mapping', () => {
   test('makes a key of text or a number and refuses any other value, naming the field', async () => {
     const { mappedItemKey } = await import('./schemas/resource-start');

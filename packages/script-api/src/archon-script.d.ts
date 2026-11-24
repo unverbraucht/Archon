@@ -3410,6 +3410,13 @@ declare module 'archon:script' {
        * Left out, a fire from a run on an item inherits it.
        */
       readonly item?: string | null;
+      /**
+       * The run config this one start uses (`--start-config`), outranking the config the item
+       * carries. Relative to the binding's `launch.cwd`, as the flag is.
+       */
+      readonly startConfig?: string;
+      /** Drop the config the item carries for this start (`--no-inherit-config`). */
+      readonly noInheritConfig?: boolean;
   }
   /** A fire's receipt and the admission its binding's request got; null when it got none. */
   export interface TriggerFired {
