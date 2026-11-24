@@ -84,6 +84,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- An Antigravity node that hits the CLI's subscription window now fails as an exhausted provider quota instead of a content problem. `agy` answers "Individual quota reached … Resets in 2m31s" as ordinary assistant text and completes the turn, so a node with `output_format:` failed `schema_unmet` and the run ended; the provider now reads that notice, reports `quota_exhausted` with the reset the notice names, and the run pauses until then and continues by itself. A notice with no readable reset still reports `quota_exhausted`, so the run ends with resume advice rather than waiting on a deadline the CLI never gave. Only a reply that is the notice is classified: an answer that mentions a quota keeps its turn.
 - `archon workflow run --detach` is refused with the reason (exit 1, `{ "ok": false, "error" }` under `--json`) when the run's child would refuse it before its first node: a registered `--branch` worktree on another branch or without `--from` in its history, or an `--item` run with a broken run-ended binding. It used to acknowledge a started run that the child then refused, with the reason only in the child's log. (#5783)
 - `archon workflow run --detach` of a workflow that declares `returns.asks`, started without `--item`, is refused in the command's result instead of acknowledging a run its child then cancels. (#5844)
 
