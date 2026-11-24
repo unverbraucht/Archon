@@ -80,6 +80,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The embedded Pi SDK is 1.6. An OpenAI-compatible endpoint that is not OpenAI's own now receives a `system` message instead of `developer`, so a local model server that rejected that role works without a `compat.supportsDeveloperRole: false` override; an explicit `compat` entry still wins. `Type` and `TSchema` come from `typebox` now, as the SDK stopped re-exporting them, and `undici` matches the version the SDK pins so the CLI, the server and the SDK resolve one `pi-ai` instance rather than two (which the provider's own identity test refuses).
 - `archon workflow run --detach` is refused with the reason (exit 1, `{ "ok": false, "error" }` under `--json`) when the run's child would refuse it before its first node: a registered `--branch` worktree on another branch or without `--from` in its history, or an `--item` run with a broken run-ended binding. It used to acknowledge a started run that the child then refused, with the reason only in the child's log. (#5783)
 - `archon workflow run --detach` of a workflow that declares `returns.asks`, started without `--item`, is refused in the command's result instead of acknowledging a run its child then cancels. (#5844)
 
