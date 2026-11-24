@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `attachment.put` accepts an image up to its documented size limit again. Its base64 content was validated with a grouped pattern, `^(?:[A-Za-z0-9+/]{4})*(?:…)?$`, which stops matching a long input: on Bun 1.3 the engine refuses every base64 image above roughly 5.5 million characters — about 4.1 MB of image, less than the 5 MiB limit — with `content must be base64`, so only small images could be stored. The pattern is now a single character class, with the 4-character grouping stated as a length check, so it cannot backtrack; the test covers the limit itself, both padding shapes and the malformed tails the grouped form also rejected.
+
 ## [0.19.0] - 2026-12-10
 
 Pi and ChatGPT subscriptions reach providers as request data, Claude, Codex and Pi run on their latest SDKs, the full suite passes on Windows, a run's GitHub token is bound to the run and its repositories, holds can cover one project or item, a pack applies and retires its bindings as one set, the Console says why work is stuck, and Copilot, OpenCode and the bundled Telegram, Discord, Gitea and GitLab adapters are removed.

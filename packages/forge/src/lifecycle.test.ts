@@ -544,19 +544,26 @@ test('an attachment is an image of the allowed types, from 1 byte up to the size
       contentType,
       content: Buffer.alloc(bytes, 1).toString('base64'),
     }).success;
-  expect(put('image/png', ATTACHMENT_MAX_BYTES)).toBe(true);
-  expect(put('image/png', ATTACHMENT_MAX_BYTES + 1)).toBe(false);
-  expect(put('image/png', 0)).toBe(false);
-  expect(put('image/svg+xml', 1)).toBe(false);
-  expect(
+  const parse = (content: string) =>
     forgeRequestSchema.safeParse({
       operationId: 'attach-1',
       op: 'attachment.put',
       repo: ref.repo,
       contentType: 'image/png',
-      content: 'not base64!',
-    }).success
-  ).toBe(false);
+      content,
+    }).success;
+  // The limit itself is the case that broke: a grouped base64 pattern stops matching past
+  // ~5.5 M characters, which refuses every payload the limit allows.
+  expect(put('image/png', ATTACHMENT_MAX_BYTES)).toBe(true);
+  expect(put('image/png', ATTACHMENT_MAX_BYTES + 1)).toBe(false);
+  expect(put('image/png', 0)).toBe(false);
+  expect(put('image/svg+xml', 1)).toBe(false);
+  // Padding and grouping stay exact without the grouped pattern.
+  for (const content of ['AA==', 'AAA=', 'AAAA', 'AAAAAA==', 'AAAAAAA='])
+    expect(parse(content)).toBe(true);
+  for (const content of ['A', 'AAA', 'AAAAA', 'A===', 'AA=A', 'AA==A', '=AAA', 'not base64!', '']) {
+    expect(parse(content)).toBe(false);
+  }
 });
 
 test('draft conversion accepts unchanged evidence and rejects a non-open read-back', async () => {

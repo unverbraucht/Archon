@@ -489,9 +489,16 @@ export const attachmentPutRequestSchema = requestBase.extend({
   op: z.literal('attachment.put'),
   repo: repoRefSchema,
   contentType: attachmentContentTypeSchema,
+  // A pattern rather than `z.base64()`: its JSON Schema `contentEncoding` keyword is
+  // one the script API type generator cannot state. It is one greedy character class on
+  // purpose: the grouped `(?:[A-Za-z0-9+/]{4})*` form stops matching a long payload — at
+  // this size it refuses every base64 image above ~5.5 M characters, i.e. everything the
+  // size limit allows — and the length check below states the 4-character grouping exactly,
+  // so the padding position is still enforced.
   content: z
     .string()
-    .regex(BASE64_PATTERN, 'content must be base64')
+    .regex(/^[A-Za-z0-9+/]*={0,2}$/, 'content must be base64')
+    .refine(value => value.length % 4 === 0, 'content must be base64')
     .refine(
       value => {
         const bytes = Buffer.byteLength(value, 'base64');
