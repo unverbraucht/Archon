@@ -102,6 +102,19 @@ describe('archon-provider-agy stdio plugin', () => {
         signal: AbortSignal.timeout(5000),
       });
       expect(diag.checks.every(check => check.status === 'ok')).toBe(true);
+
+      // The plugin's stdout carries only protocol frames: a log line written there reads as an
+      // invalid message and fails the turn before it can report anything. A quota turn is the
+      // path that can go wrong quietly, because its notice arrives as ordinary assistant text.
+      const quota = await Array.fromAsync(
+        client.sendQuery('quota-turn', tmpdir(), undefined, { assistantConfig })
+      );
+      const result = quota.find(chunk => chunk.type === 'result');
+      if (result?.type !== 'result' || result.failure === undefined) {
+        throw new Error(`expected a typed failure, got ${JSON.stringify(result)}`);
+      }
+      expect(result.failure.class).toBe('quota_exhausted');
+      expect(result.failure.evidence).toContain('Individual quota reached');
     } finally {
       await client.close();
       child.stdin.end();
