@@ -13,8 +13,12 @@ import {
 
 export type AbandonResult = Awaited<ReturnType<WorkflowHost['operations']['abandonWorkflow']>>;
 
-export function abandonOneRun(host: WorkflowHost, runId: string): Promise<AbandonResult> {
-  return host.operations.abandonWorkflow(runId, { kind: 'operator' });
+export function abandonOneRun(
+  host: WorkflowHost,
+  runId: string,
+  options: { force?: boolean } = {}
+): Promise<AbandonResult> {
+  return host.operations.abandonWorkflow(runId, { kind: 'operator' }, options);
 }
 
 export function printAbandonResult(

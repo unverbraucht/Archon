@@ -1352,6 +1352,7 @@ describe('manage_run authorization refusal', () => {
           listWorkflowRuns: async () => ({ runs: [], total: 0, counts }),
           findWorkflowRunsByIdPrefix: async () => [run],
           persistWorkflowEvent: unexpected,
+          listWorkflowEvents: async () => [],
           cancelWorkflowRun: unexpected,
           requestOperatorPause: unexpected,
           resolveApprovalGate: unexpected,

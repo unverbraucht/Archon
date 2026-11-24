@@ -333,13 +333,14 @@ export async function runWorkflowAbandon(route: WorkflowRoute): Promise<number> 
       route.host,
       target.item,
       route.effectiveCwd,
-      { json: route.json, allRuns: target.allRuns }
+      { json: route.json, allRuns: target.allRuns, force: route.values.force === true }
     );
   return await route.commands.workflowAbandonCommand(
     route.host,
     target.runId,
     route.json,
-    route.effectiveCwd
+    route.effectiveCwd,
+    { force: route.values.force === true }
   );
 }
 

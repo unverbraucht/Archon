@@ -49,6 +49,55 @@ export function describeReleasedWorktrees(released: readonly ReleasedWorktree[] 
 
 export class AbandonRefusedError extends Error {}
 
+/**
+ * A live run emitted an event moments ago, so it is working and not hung. Abandon stops a live
+ * owner, which is the right thing for a stalled run and the wrong thing for a busy one — the
+ * operator only has a timestamp, and a timestamp in UTC beside a wall clock in another zone reads
+ * as hours of silence when it is forty seconds. `--force` records that the operator means it.
+ */
+export class AbandonRefusedBusyRunError extends AbandonRefusedError {}
+
+/**
+ * How long a run may be silent before abandoning it stops being a judgement call. Not a setting:
+ * `--force` is the lever for a run that is still writing, and a second knob would change what
+ * every caller's abandon means, the agent's own `manage_run` included.
+ */
+const ABANDON_MIN_IDLE_MS = 5 * 60_000;
+
+/** When the run last wrote an event, or `undefined` when the store could not say. */
+async function newestEventAt(ctx: OperationContext, runId: string): Promise<Date | undefined> {
+  try {
+    const events = await ctx.store.listWorkflowEvents(runId);
+    const newest = events.at(-1);
+    const at = newest ? new Date(newest.created_at) : undefined;
+    return at !== undefined && !Number.isNaN(at.getTime()) ? at : undefined;
+  } catch (err) {
+    // Fail open, and say so: abandon is the operator's emergency stop, so a store that cannot
+    // answer must not block it — but a guard that did not run must not look like one that did.
+    getLog().warn({ err, runId }, 'operations.workflow_abandon_activity_unreadable');
+    return undefined;
+  }
+}
+
+async function assertRunIsNotBusy(
+  ctx: OperationContext,
+  run: WorkflowRun,
+  options: { force?: boolean } = {}
+): Promise<void> {
+  if (options.force === true || run.status !== 'running') return;
+  const at = await newestEventAt(ctx, run.id);
+  if (at === undefined) return;
+  const ageMs = Date.now() - at.getTime();
+  if (ageMs >= ABANDON_MIN_IDLE_MS) return;
+  const seconds = Math.max(1, Math.round(ageMs / 1000));
+  throw new AbandonRefusedBusyRunError(
+    `Run ${run.id} wrote an event ${String(seconds)}s ago, so it is working rather than stalled. ` +
+      `Abandon stops a live run only with --force (silence threshold: ` +
+      `${String(ABANDON_MIN_IDLE_MS / 60_000)} min). ` +
+      `Read its log first: \`archon workflow logs ${run.id}\`.`
+  );
+}
+
 export function assertAbandonable(run: WorkflowRun): void {
   if (
     run.status === 'completed' ||
@@ -88,11 +137,13 @@ export interface AbandonConversationRunsResult {
 export async function abandonWorkflow(
   ctx: OperationContext,
   runId: string,
-  actor: RunActor
+  actor: RunActor,
+  options: { force?: boolean } = {}
 ): Promise<AbandonWorkflowResult & { owner: AbandonOwnerOutcome }> {
   const run = await ctx.getRunOrThrow(runId, 'operations.workflow_abandon_lookup_failed');
   await ctx.assertMayAct(run, actor, 'abandon');
   assertAbandonable(run);
+  await assertRunIsNotBusy(ctx, run, options);
   const owner = await stopLiveOwner(ctx, run);
   if (owner.kind === 'not_stopped') throw new AbandonOwnerNotStoppedError(owner.message);
   const result = await recordAbandonment(

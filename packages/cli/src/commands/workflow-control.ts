@@ -161,7 +161,8 @@ export async function workflowAbandonCommand(
   host: WorkflowHost,
   runId: string,
   json?: boolean,
-  cwd?: string
+  cwd?: string,
+  options: { force?: boolean } = {}
 ): Promise<number> {
   // The container reclaim (M2) and the live-owner stop both live in the shared
   // `abandonWorkflow` op, so EVERY surface does them — the CLI reports the outcome.
@@ -169,7 +170,7 @@ export async function workflowAbandonCommand(
   if (json) {
     try {
       const resolvedId = await resolveRunIdArg(host, runId, cwd);
-      const result = await abandonOneRun(host, resolvedId);
+      const result = await abandonOneRun(host, resolvedId, options);
       await writeJsonLine(formatAbandonResult(resolvedId, result));
       return 0;
     } catch (error) {
@@ -179,7 +180,7 @@ export async function workflowAbandonCommand(
   }
 
   const resolvedId = await resolveRunIdArg(host, runId, cwd);
-  printAbandonResult(resolvedId, await abandonOneRun(host, resolvedId));
+  printAbandonResult(resolvedId, await abandonOneRun(host, resolvedId, options));
   return 0;
 }
 

@@ -81,6 +81,7 @@ export {
 export {
   AbandonOwnerNotStoppedError,
   AbandonRefusedError,
+  AbandonRefusedBusyRunError,
   describeReleasedWorktrees,
   type AbandonConversationRunsResult,
 } from './workflow/abandon';
@@ -111,7 +112,8 @@ export interface WorkflowOperations {
   resumeWorkflow: (runId: string, actor: RunActor) => Promise<WorkflowRun>;
   abandonWorkflow: (
     runId: string,
-    actor: RunActor
+    actor: RunActor,
+    options?: { force?: boolean }
   ) => Promise<AbandonWorkflowResult & { owner: AbandonOwnerOutcome }>;
   cancelWorkflow: (runId: string, actor: RunActor) => Promise<CancelWorkflowResult>;
   pauseWorkflow: (
@@ -170,7 +172,7 @@ export function createWorkflowOperations(deps: WorkflowOperationsDeps): Workflow
     signalWorkflowWait: (runId, request, actor) => signalWorkflowWait(ctx, runId, request, actor),
     deleteWorkflowRun: (runId, actor) => deleteWorkflowRun(ctx, runId, actor),
     resumeWorkflow: (runId, actor) => resumeWorkflow(ctx, runId, actor),
-    abandonWorkflow: (runId, actor) => abandonWorkflow(ctx, runId, actor),
+    abandonWorkflow: (runId, actor, options) => abandonWorkflow(ctx, runId, actor, options),
     cancelWorkflow: (runId, actor) => cancelWorkflow(ctx, runId, actor),
     pauseWorkflow: (runId, actor, via) => pauseWorkflow(ctx, runId, actor, via),
     abandonResumableRunsForConversation: (conversationId, actor) =>

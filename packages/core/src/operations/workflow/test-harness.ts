@@ -137,8 +137,11 @@ export const isolationStore: IIsolationStore = {
 export const mockPersistWorkflowEvent = mock<
   WorkflowOperationsDeps['store']['persistWorkflowEvent']
 >(async () => undefined);
+export const mockListWorkflowEvents = mock<IWorkflowStore['listWorkflowEvents']>(async () => []);
+
 export const store: WorkflowOperationsDeps['store'] = {
   persistWorkflowEvent: mockPersistWorkflowEvent,
+  listWorkflowEvents: mockListWorkflowEvents,
   signalWorkflowWait: mock(async () => ({ signaled: true })),
   deleteWorkflowRun: mock(async () => undefined),
   getWorkflowRun: mockGetWorkflowRun,
