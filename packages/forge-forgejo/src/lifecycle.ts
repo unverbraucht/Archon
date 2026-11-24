@@ -13,7 +13,12 @@ import { handleForgejoChecksRerun } from './checks';
 import { upsertComment } from './comments';
 import { mergePullRequest } from './merge';
 import { refused, unknown, unverified, type Submit } from './mutation-outcome';
-import { createPullRequest, editPullRequestBody, setDraftState } from './pull-requests';
+import {
+  closePullRequest,
+  createPullRequest,
+  editPullRequestBody,
+  setDraftState,
+} from './pull-requests';
 import { replyOnThread, submitReview } from './reviews';
 import {
   addLabel,
@@ -22,6 +27,7 @@ import {
   editWorkItemBody,
   ensureLabel,
   removeLabel,
+  setAssignee,
   setLabels,
 } from './workitems';
 
@@ -52,8 +58,13 @@ export async function handleForgejoMutation(
         return await removeLabel(request, fetchImpl, token, submit);
       case 'repo.label.ensure':
         return await ensureLabel(request, fetchImpl, token, submit);
+      case 'workitem.assignee.add':
+      case 'workitem.assignee.remove':
+        return await setAssignee(request, fetchImpl, token, submit);
       case 'pr.merge':
         return await mergePullRequest(request, fetchImpl, token, submit);
+      case 'pr.close':
+        return await closePullRequest(request, fetchImpl, token, submit);
       case 'pr.create':
         return await createPullRequest(request, fetchImpl, token, submit);
       case 'pr.edit-body':

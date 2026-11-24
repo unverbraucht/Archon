@@ -238,6 +238,43 @@ function nextDraftTitle(title: string, draft: boolean): string | null {
   return stripped.length > 0 ? stripped : null;
 }
 
+/**
+ * Close a pull request. Forgejo closes one with a `PATCH` of its state, and reports the
+ * closed state back on the read, so the write is verified like any other.
+ */
+export async function closePullRequest(
+  request: Extract<ForgeMutationRequest, { op: 'pr.close' }>,
+  fetchImpl: Fetch,
+  token: string,
+  submit: Submit
+): Promise<ForgeResponse> {
+  const before = await readPull(fetchImpl, token, request.ref);
+  const record = prRecord(request.ref.repo, before);
+  if (record.state !== 'open') {
+    return applied(request, { changed: false, pr: record });
+  }
+  const { root, path } = location(request.ref.repo);
+  submit('submitted');
+  await forgejoRequest(
+    fetchImpl,
+    token,
+    `${root}/repos/${path}/pulls/${String(request.ref.number)}`,
+    { method: 'PATCH', body: JSON.stringify({ state: 'closed' }) },
+    () => {
+      submit('acknowledged');
+    }
+  );
+  const after = prRecord(request.ref.repo, await readPull(fetchImpl, token, request.ref));
+  return after.state === 'closed'
+    ? applied(request, { changed: true, pr: after })
+    : unverified(
+        request,
+        'Pull request read-back did not report it closed',
+        'the pull request may be closed',
+        { pr: after }
+      );
+}
+
 export async function setDraftState(
   request: Extract<ForgeMutationRequest, { op: 'pr.ready' | 'pr.draft' }>,
   fetchImpl: Fetch,

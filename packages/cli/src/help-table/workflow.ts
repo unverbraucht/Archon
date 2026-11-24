@@ -224,9 +224,9 @@ export const workflowHelp: HelpGroup = {
     {
       command: 'workflow',
       subcommand: 'abandon',
-      spec: 'workflow abandon <run-id> | --item <key>',
+      spec: 'workflow abandon <run-id> | --item <key> [--force]',
       description:
-        "Mark a run cancelled, stopping a live owner first\nWith --item: the item's pending, running or paused run; refuses when several are",
+        "Mark a run cancelled, stopping a live owner first\nWith --item: the item's pending, running or paused run; refuses when several are\nRefuses a run that wrote an event in the last 5 minutes unless --force",
       scopedFlags: [ALL_RUNS_FLAG],
     },
     {

@@ -33,6 +33,7 @@ import {
   mockReclaimContainerEnv,
   noOwnerAnswers,
   mockRequestDetachedRunStop,
+  mockListWorkflowEvents,
   isolationStore,
   store,
   makePausedRun,
@@ -62,6 +63,8 @@ describe('abandonWorkflow', () => {
     mockFindChildRuns.mockImplementation(() => Promise.resolve([]));
     mockRequestDetachedRunStop.mockClear();
     mockRequestDetachedRunStop.mockImplementation(noOwnerAnswers);
+    mockListWorkflowEvents.mockReset();
+    mockListWorkflowEvents.mockImplementation(async () => []);
   });
 
   test('cancels a non-terminal run', async () => {
@@ -2086,5 +2089,56 @@ describe('abandon owned worktrees', () => {
     });
     await operations.cancelWorkflow('run-1', operator);
     expect(reclaim).not.toHaveBeenCalled();
+  });
+
+  describe('a run that is still writing events', () => {
+    beforeEach(() => {
+      mockListWorkflowEvents.mockReset();
+      mockListWorkflowEvents.mockImplementation(async () => []);
+      mockCancelWorkflowRun.mockClear();
+      mockCancelWorkflowRun.mockImplementation(() => Promise.resolve({ cancelled: true }));
+      mockFindChildRuns.mockClear();
+      mockFindChildRuns.mockImplementation(() => Promise.resolve([]));
+    });
+
+    const eventSecondsAgo = (seconds: number) => [
+      { created_at: new Date(Date.now() - seconds * 1000).toISOString() } as never,
+    ];
+
+    test('refuses, names the silence it saw, and says how to override', async () => {
+      mockGetWorkflowRun.mockResolvedValue(makePausedRun({ status: 'running' }));
+      mockListWorkflowEvents.mockResolvedValueOnce(eventSecondsAgo(40));
+
+      const failure = abandonWorkflow('run-1', operator);
+      await expect(failure).rejects.toThrow(
+        /wrote an event \d+s ago, so it is working rather than stalled/
+      );
+      await expect(failure).rejects.toThrow(/--force/);
+      expect(mockCancelWorkflowRun).not.toHaveBeenCalled();
+    });
+
+    test('abandons once the run has been silent past the threshold', async () => {
+      mockGetWorkflowRun.mockResolvedValueOnce(makePausedRun({ status: 'running' }));
+      mockListWorkflowEvents.mockResolvedValueOnce(eventSecondsAgo(11 * 60));
+
+      const { cancelled } = await abandonWorkflow('run-1', operator);
+      expect(cancelled).toBe(true);
+    });
+
+    test('--force stops a busy run', async () => {
+      mockGetWorkflowRun.mockResolvedValueOnce(makePausedRun({ status: 'running' }));
+      mockListWorkflowEvents.mockResolvedValueOnce(eventSecondsAgo(1));
+
+      const { cancelled } = await abandonWorkflow('run-1', operator, { force: true });
+      expect(cancelled).toBe(true);
+    });
+
+    test('a store that cannot answer is not evidence of silence', async () => {
+      mockGetWorkflowRun.mockResolvedValueOnce(makePausedRun({ status: 'running' }));
+      mockListWorkflowEvents.mockRejectedValueOnce(new Error('db down'));
+
+      const { cancelled } = await abandonWorkflow('run-1', operator);
+      expect(cancelled).toBe(true);
+    });
   });
 });

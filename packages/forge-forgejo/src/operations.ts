@@ -19,6 +19,11 @@ import {
   handleForgejoChecksState,
 } from './checks';
 import { handleForgejoWorkItemComments } from './comments';
+import {
+  handleForgejoActorSelf,
+  handleForgejoWorkItemLabelAdded,
+  handleForgejoWorkItemOpened,
+} from './events';
 import { handleForgejoPrFiles, handleForgejoRepoFile } from './files';
 import { handleForgejoMutation } from './lifecycle';
 import { handleForgejoPrMergeState } from './merge-state';
@@ -55,6 +60,11 @@ export const forgejoPluginMetadata = {
     'workitem.edit-body',
     'workitem.list',
     'workitem.search',
+    'workitem.opened',
+    'workitem.label.added',
+    'workitem.assignee.add',
+    'workitem.assignee.remove',
+    'actor.self',
     'repo.labels.list',
     'repo.label.ensure',
     'repo.file',
@@ -64,6 +74,7 @@ export const forgejoPluginMetadata = {
     'pr.edit-body',
     'pr.ready',
     'pr.draft',
+    'pr.close',
     'pr.merge',
     'pr.reviews',
     'pr.threads',
@@ -107,6 +118,9 @@ type ReadHandler<Op extends ReadOp> = (
 ) => Promise<ForgeResponse>;
 
 const readHandlers: { [Op in ReadOp]: ReadHandler<Op> } = {
+  'actor.self': handleForgejoActorSelf,
+  'workitem.opened': handleForgejoWorkItemOpened,
+  'workitem.label.added': handleForgejoWorkItemLabelAdded,
   'workitem.view': handleForgejoWorkItemView,
   'workitem.list': handleForgejoWorkItemList,
   'workitem.search': handleForgejoWorkItemSearch,

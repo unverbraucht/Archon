@@ -30,6 +30,7 @@ export interface WorkflowOperationsDeps {
   store: Pick<
     IWorkflowStore,
     | 'getWorkflowRun'
+    | 'listWorkflowEvents'
     | 'findChildRuns'
     | 'getRunAncestry'
     | 'persistWorkflowEvent'

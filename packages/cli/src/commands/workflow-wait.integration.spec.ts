@@ -993,7 +993,7 @@ describe('archon workflow wait against a detached run', () => {
     });
     expect(readRunStatus(fixture.archonHome, runId)).toBe('running');
 
-    const abandoned = await runCli(fixture, ['workflow', 'abandon', runId]);
+    const abandoned = await runCli(fixture, ['workflow', 'abandon', runId, '--force']);
     if (abandoned.exitCode !== 0) {
       throw new Error(`abandon failed: ${abandoned.stderr || abandoned.stdout}`);
     }
@@ -1343,7 +1343,7 @@ describe('a durable wait deadline is enforced by the owning process', () => {
       30_000
     );
 
-    const abandoned = await runCli(fixture, ['workflow', 'abandon', runId]);
+    const abandoned = await runCli(fixture, ['workflow', 'abandon', runId, '--force']);
     if (abandoned.exitCode !== 0) {
       throw new Error(`abandon failed: ${abandoned.stderr || abandoned.stdout}`);
     }

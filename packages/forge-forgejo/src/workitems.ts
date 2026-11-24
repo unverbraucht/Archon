@@ -38,6 +38,7 @@ export const issueSchema = z.object({
   state: z.enum(['open', 'closed']),
   labels: z.array(z.object({ id: z.number().int(), name: z.string().min(1) })).default([]),
   pull_request: z.unknown().nullable().optional(),
+  assignees: z.array(userSchema).default([]),
   repository: z
     .object({ full_name: z.string().min(1) })
     .nullable()
@@ -421,6 +422,59 @@ export async function removeLabel(
         { workitem: observed }
       )
     : applied(request, { changed, workitem: observed, labels: labelNames(after) });
+}
+
+/** The logins on an issue, which Forgejo answers as user objects without one. */
+function assigneeLogins(item: Issue): string[] {
+  return item.assignees
+    .map(user => user?.login)
+    .filter((login): login is string => typeof login === 'string' && login.length > 0);
+}
+
+/**
+ * Assign an issue to a login, or remove it. `actor.self` names the account a token acts
+ * as, so an operator can assign the run's own credential without knowing whose it is.
+ */
+export async function setAssignee(
+  request: Extract<
+    ForgeMutationRequest,
+    { op: 'workitem.assignee.add' | 'workitem.assignee.remove' }
+  >,
+  fetchImpl: Fetch,
+  token: string,
+  submit: Submit
+): Promise<ForgeResponse> {
+  const adding = request.op === 'workitem.assignee.add';
+  const { ref, login } = request;
+  const before = await readIssue(fetchImpl, token, ref);
+  const workitem = issueRecord(ref.repo, before, ref.number);
+  if (assigneeLogins(before).includes(login) === adding) {
+    return applied(request, { changed: false, workitem, assignees: assigneeLogins(before) });
+  }
+  const { root, path } = location(ref.repo);
+  submit('submitted');
+  await forgejoRequest(
+    fetchImpl,
+    token,
+    `${root}/repos/${path}/issues/${String(ref.number)}/assignees`,
+    { method: adding ? 'POST' : 'DELETE', body: JSON.stringify({ assignees: [login] }) },
+    () => {
+      submit('acknowledged');
+    },
+    'empty'
+  );
+  const after = await readIssue(fetchImpl, token, ref);
+  const observed = issueRecord(ref.repo, after, ref.number);
+  const assignees = assigneeLogins(after);
+  if (assignees.includes(login) !== adding) {
+    return unverified(
+      request,
+      `Assignee read-back did not ${adding ? 'include' : 'drop'} ${login}`,
+      `the assignee may ${adding ? 'be' : 'no longer be'} on the issue`,
+      { workitem: observed }
+    );
+  }
+  return applied(request, { changed: true, workitem: observed, assignees });
 }
 
 export async function editWorkItemBody(

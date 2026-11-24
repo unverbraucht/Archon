@@ -474,7 +474,7 @@ test('an owner killed mid-run is reported as owner_lost and the row stays runnin
   await statusOf(fixture, runId, 'running');
   await watch.stop();
 
-  const abandoned = await runCli(fixture, ['workflow', 'abandon', runId]);
+  const abandoned = await runCli(fixture, ['workflow', 'abandon', runId, '--force']);
   if (abandoned.exitCode !== 0) throw new Error(`abandon failed: ${abandoned.stderr}`);
   activeRunIds.delete(runId);
 }, 180_000);

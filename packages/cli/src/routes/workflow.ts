@@ -331,19 +331,23 @@ export async function runWorkflowPause(route: WorkflowRoute): Promise<number> {
 
 export async function runWorkflowAbandon(route: WorkflowRoute): Promise<number> {
   const target = runOrItemTarget(route, 'abandon');
+  const force = route.values.force === true;
   if ('usage' in target) return await fail(route.json, target.usage);
   if ('item' in target)
     return await route.commands.workflowAbandonItemCommand(
       route.host,
       target.item,
       route.effectiveCwd,
-      { json: route.json, allRuns: target.allRuns }
+      { json: route.json, allRuns: target.allRuns, force }
     );
   return await route.commands.workflowAbandonCommand(
     route.host,
     target.runId,
     route.json,
-    route.effectiveCwd
+    route.effectiveCwd,
+    {
+      force,
+    }
   );
 }
 

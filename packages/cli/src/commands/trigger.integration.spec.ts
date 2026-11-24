@@ -2012,7 +2012,7 @@ nodes:
         fixture.cliPath,
         fixture.projectRoot,
         fixture.archonHome,
-        ['workflow', 'abandon', first.id],
+        ['workflow', 'abandon', first.id, '--force'],
         false
       );
       watching = false;
@@ -2187,6 +2187,7 @@ nodes:
           'workflow',
           'abandon',
           first.id,
+          '--force',
         ]);
 
         expect(abandon.stdout).toContain(

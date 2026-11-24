@@ -363,9 +363,10 @@ Commands:
   workflow cancel <run-id> | --item <key>
                              Stop a running workflow (stops an owning process first), or a queued one before it starts
                              With --item: the item's pending or running run; refuses when several are
-  workflow abandon <run-id> | --item <key>
+  workflow abandon <run-id> | --item <key> [--force]
                              Mark a run cancelled, stopping a live owner first
                              With --item: the item's pending, running or paused run; refuses when several are
+                             Refuses a run that wrote an event in the last 5 minutes unless --force
   workflow end-turn <run-id> Record a request to end stalled tools or reported work
   workflow respond <run-id> <decision> [text]
                              Resolve a paused gate with any of its declared decisions
@@ -523,6 +524,7 @@ Options:
   --download-only            Download server and web UI without starting the server
   --force                    For 'setup': overwrite existing values instead of merging
                              For 'complete': remove even when safety checks block it
+                             For 'workflow abandon': stop a run that is still writing events
 
 Examples:
   archon chat "What does the orchestrator do?"

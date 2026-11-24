@@ -120,7 +120,6 @@ interface Generated {
 }
 
 function parseRepo(repo: string): Target['repo'] {
-  // A self-hosted forge is routinely named with a port (`nas.example:3864`).
   const match = /^([A-Za-z0-9.-]+(?::\d{1,5})?)\/([\w.-]+(?:\/[\w.-]+)+)$/.exec(repo);
   if (!match?.[1] || !match[2])
     throw new Error(`--repo must be <host>/<owner>/<name>, such as github.com/acme/widgets`);

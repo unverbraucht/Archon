@@ -38,6 +38,8 @@ describe('plugin manifest', () => {
     const path = join(import.meta.dir, '../../../plugins/forge-forgejo', PLUGIN_MANIFEST_FILE);
     const parsed = forgeManifestSchema.parse(await Bun.file(path).json());
     expect(parsed.executable).toBe('archon-forge-forgejo');
+  });
+
   test('the Antigravity provider plugin manifest in this repository is valid', async () => {
     const path = join(import.meta.dir, '../../../plugins/provider-agy', PLUGIN_MANIFEST_FILE);
     const parsed = pluginManifestSchema.parse(await Bun.file(path).json());

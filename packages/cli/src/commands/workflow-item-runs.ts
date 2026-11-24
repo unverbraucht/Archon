@@ -189,7 +189,7 @@ interface ItemRunAction<Result> {
   verb: 'cancel' | 'abandon';
   statePhrase: string;
   applies: (run: WorkflowRun) => boolean;
-  act: (host: WorkflowHost, runId: string) => Promise<Result>;
+  act: (host: WorkflowHost, runId: string, options?: { force?: boolean }) => Promise<Result>;
   payload: (runId: string, result: Result) => object;
   print: (runId: string, result: Result) => void;
 }
@@ -216,6 +216,8 @@ const ABANDON_ITEM_RUN: ItemRunAction<AbandonResult> = {
 
 export interface ItemControlOptions {
   json?: boolean;
+  /** `--force`: stop a run that is still writing events (see `abandonMinIdleMs`). */
+  force?: boolean;
   /** Act on every run the verb applies to instead of refusing when several do. */
   allRuns?: boolean;
 }
@@ -269,7 +271,7 @@ async function runItemControl<Result>(
   let failed = false;
   for (const run of selected) {
     try {
-      const result = await action.act(host, run.id);
+      const result = await action.act(host, run.id, { force: opts.force });
       if (opts.json) results.push(action.payload(run.id, result));
       else action.print(run.id, result);
     } catch (error) {

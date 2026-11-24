@@ -36,13 +36,18 @@ describe('write command --json output', () => {
   let consoleSpy: ReturnType<typeof spyOn>;
   let stdoutSpy: ReturnType<typeof spyOn>;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     consoleSpy = spyOn(console, 'log').mockImplementation(() => {});
     stdoutSpy = spyOnJsonStdout();
     mockCancelWorkflowRunCommand.mockReset();
     mockCancelWorkflowRunCommand.mockResolvedValue({ cancelled: true });
     mockRequestDetachedRunStop.mockReset();
     mockRequestDetachedRunStop.mockImplementation(noOwnerAnswers);
+    // One test queues a recent event for the busy-run guard; a leftover would refuse the next.
+    const eventDb = await import('@archon/core/db/workflow-events');
+    (eventDb.listWorkflowEvents as ReturnType<typeof mock>)
+      .mockReset()
+      .mockImplementation(async () => []);
   });
 
   afterEach(() => {
@@ -115,6 +120,43 @@ describe('write command --json output', () => {
         lastActivityAt: '2026-09-20T10:00:00.000Z',
       },
       restartCommand: 'archon workflow run --supersedes run-ab',
+    });
+  });
+
+  it('abandon refuses a run that just wrote an event, and --force overrides the refusal', async () => {
+    const workflowDb = await import('@archon/core/db/workflows');
+    const eventDb = await import('@archon/core/db/workflow-events');
+    const running = {
+      id: 'run-busy',
+      workflow_name: 'implement',
+      status: 'running',
+      metadata: {},
+    } as never;
+    const recent = [{ created_at: new Date().toISOString() } as never];
+
+    // Without --force the operator is told the run is working, not stalled.
+    (workflowDb.getWorkflowRun as ReturnType<typeof mock>).mockResolvedValueOnce(running);
+    (eventDb.listWorkflowEvents as ReturnType<typeof mock>).mockResolvedValueOnce(recent);
+    expect(await workflowAbandonCommand(createTestWorkflowHost(), 'run-busy', true)).toBe(1);
+    expect(JSON.parse(firstJsonPayload(stdoutSpy))).toMatchObject({
+      ok: false,
+      error: expect.stringContaining('--force'),
+    });
+
+    // --force reaches the operation and stops it. It reads no events, so nothing is queued here.
+    (workflowDb.getWorkflowRun as ReturnType<typeof mock>).mockResolvedValueOnce(running);
+    (workflowDb.cancelWorkflowRun as ReturnType<typeof mock>).mockResolvedValueOnce({
+      cancelled: true,
+    });
+    stdoutSpy.mockClear();
+    expect(
+      await workflowAbandonCommand(createTestWorkflowHost(), 'run-busy', true, undefined, {
+        force: true,
+      })
+    ).toBe(0);
+    expect(JSON.parse(firstJsonPayload(stdoutSpy))).toMatchObject({
+      ok: true,
+      status: 'cancelled',
     });
   });
 

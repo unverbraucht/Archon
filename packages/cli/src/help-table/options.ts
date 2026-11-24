@@ -320,7 +320,11 @@ export const orderedFlags: FlagHelp[] = [
   {
     spec: '--force',
     description:
-      "For 'setup': overwrite existing values instead of merging\nFor 'complete': remove even when safety checks block it",
-    owners: [{ command: 'setup' }, { command: 'complete' }],
+      "For 'setup': overwrite existing values instead of merging\nFor 'complete': remove even when safety checks block it\nFor 'workflow abandon': stop a run that is still writing events",
+    owners: [
+      { command: 'setup' },
+      { command: 'complete' },
+      { command: 'workflow', subcommand: 'abandon' },
+    ],
   },
 ];

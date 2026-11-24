@@ -371,7 +371,6 @@ function withMaintainedPlugins(
       capabilities: descriptor.capabilities,
       builtIn: true,
       credentials: pluginCredentialCatalog(descriptor),
-      credentials: descriptor.credentials,
       factory: () => {
         throw new Error(`Provider '${descriptor.id}' runs as an installed plugin`);
       },
