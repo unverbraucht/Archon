@@ -242,6 +242,32 @@ async function handlePrompt(
     });
     return;
   }
+  if (promptText === 'quota-turn') {
+    // The real CLI answers an exhausted subscription window as ordinary assistant text and
+    // completes the turn normally; this is the shape the provider has to classify.
+    // The real reply, verbatim from run e02474ea: the notice on a countdown, one chunk each.
+    const notices = ['2m34s', '2m32s', '2m31s', '2m29s'].map(
+      reset =>
+        `\n⚠ Individual quota reached. Please upgrade your subscription to increase your limits. ` +
+        `Resets in ${reset}.\n`
+    );
+    for (const chunk of notices) {
+      sendUpdate(sessionId, {
+        sessionUpdate: 'agent_message_chunk',
+        content: { type: 'text', text: chunk },
+      });
+    }
+    write({ id, result: { stopReason: 'end_turn' } });
+    return;
+  }
+  if (promptText === 'quota-turn-no-reset') {
+    sendUpdate(sessionId, {
+      sessionUpdate: 'agent_message_chunk',
+      content: { type: 'text', text: 'Individual quota reached. Upgrade to continue.' },
+    });
+    write({ id, result: { stopReason: 'end_turn' } });
+    return;
+  }
   if (promptText === 'hook-turn') {
     const decision = runPreToolHooks('run_command', { CommandLine: 'rm -rf tmp' });
     sendUpdate(sessionId, {

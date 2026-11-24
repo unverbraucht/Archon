@@ -13,6 +13,7 @@ import {
   type ResultChunk,
   type SendQueryOptions,
 } from '@archon/provider-contract';
+import { createLogger } from '@archon/paths';
 import {
   ACP_AUTH_REQUIRED_CODE,
   ACP_INVALID_PARAMS_CODE,
@@ -26,9 +27,17 @@ import { resolveAgyBinary } from './binary';
 import { AGY_CAPABILITIES, AGY_EFFORTS, type AgyMode } from './capabilities';
 import { parseAgyConfig, type AgyProviderDefaults } from './config';
 import { AgyClassifiedError, failureClassOfThrown, failureResult } from './errors';
+import { readQuotaNotice } from './quota-notice';
 import { drainHookAuditEvents, prepareTurnHooks, type PreparedTurnHooks } from './hooks';
 import { AcpStreamMapper, mapAcpStopReason, mapAcpUsage, type AcpUsage } from './stream-mapper';
 import { augmentPromptForJsonSchema, tryParseStructuredOutput } from './structured-output';
+
+/** Lazy so a test can install its own logger before the first notice arrives. */
+let cachedLog: ReturnType<typeof createLogger> | undefined;
+function getLog(): ReturnType<typeof createLogger> {
+  if (!cachedLog) cachedLog = createLogger('provider.agy');
+  return cachedLog;
+}
 
 interface AcpInitializeResult {
   agentInfo?: { name?: string; version?: string };
@@ -90,6 +99,7 @@ function classifyError(error: unknown): {
   failureClass: ProviderFailureClass;
   subtype: string;
   evidence: string;
+  resetAt?: string;
 } {
   if (error instanceof AgyClassifiedError) {
     return {
@@ -107,6 +117,16 @@ function classifyError(error: unknown): {
         failureClass: 'misconfigured',
         subtype: 'agy_invalid_params',
         evidence: error.message,
+      };
+    }
+    // A quota notice can also arrive as the RPC error itself rather than as assistant text.
+    const quota = readQuotaNotice(error.message, new Date());
+    if (quota) {
+      return {
+        failureClass: quota.class,
+        subtype: 'agy_quota_exhausted',
+        evidence: quota.evidence,
+        ...(quota.resetAt !== undefined ? { resetAt: quota.resetAt } : {}),
       };
     }
     return {
@@ -442,7 +462,12 @@ export class AgyProvider implements IAgentProvider {
       if (options?.abortSignal?.aborted === true) throw error;
       if (!resultReported) {
         const classified = classifyError(error);
-        yield failureResult(classified.failureClass, classified.subtype, classified.evidence);
+        yield failureResult(
+          classified.failureClass,
+          classified.subtype,
+          classified.evidence,
+          classified.resetAt
+        );
       }
     }
     yield { type: 'settled' };
@@ -678,6 +703,18 @@ function buildSuccessResult(input: {
   const structuredOutput = input.outputSchema
     ? tryParseStructuredOutput(input.replyText)
     : undefined;
+  // Only a turn that produced no structured output can be reporting its own limit: validated
+  // JSON means the provider answered the question, whatever its reply also mentions.
+  if (structuredOutput === undefined) {
+    const quota = readQuotaNotice(input.replyText, new Date());
+    if (quota) {
+      getLog().warn(
+        { resetAt: quota.resetAt, sessionId: input.sessionId },
+        'provider.agy_quota_notice'
+      );
+      return failureResult(quota.class, 'agy_quota_exhausted', quota.evidence, quota.resetAt);
+    }
+  }
   return {
     type: 'result',
     sessionId: input.sessionId,

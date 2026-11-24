@@ -234,6 +234,50 @@ describe('AgyProvider conformance and runtime behavior', () => {
     expect(result?.type === 'result' && result.text).toBe('Hook denied tool.');
   });
 
+  test('classifies an in-band quota notice as an exhausted window with its reset', async () => {
+    const wrapper = await createFakeBinaryWrapper();
+    const { spawner } = createFakeSpawner();
+    const provider = new AgyProvider(spawner, pluginEntry);
+
+    const before = Date.now();
+    const chunks = await Array.fromAsync(
+      provider.sendQuery('quota-turn', tmpdir(), undefined, {
+        assistantConfig: { agyBinaryPath: wrapper },
+      })
+    );
+    const result = chunks.find(c => c.type === 'result');
+    expect(result?.type === 'result' && result.isError).toBe(true);
+    if (result?.type !== 'result' || result.failure === undefined) {
+      throw new Error('expected a typed failure on the result chunk');
+    }
+    expect(result.failure.class).toBe('quota_exhausted');
+    expect(result.failure.evidence).toContain('Individual quota reached');
+    // The CLI counts the window down, so the last notice is the remaining time to wait.
+    const resetAt = Date.parse(result.failure.resetAt ?? '');
+    expect(resetAt - before).toBeGreaterThan(147_000);
+    expect(resetAt - before).toBeLessThanOrEqual(149_000 + 2_000);
+    // The notice is what the operator sees in the log; the node never reports it as output.
+    expect(result.text).toBeUndefined();
+  });
+
+  test('a quota notice that names no reset stays exhausted and carries no deadline', async () => {
+    const wrapper = await createFakeBinaryWrapper();
+    const { spawner } = createFakeSpawner();
+    const provider = new AgyProvider(spawner, pluginEntry);
+
+    const chunks = await Array.fromAsync(
+      provider.sendQuery('quota-turn-no-reset', tmpdir(), undefined, {
+        assistantConfig: { agyBinaryPath: wrapper },
+      })
+    );
+    const result = chunks.find(c => c.type === 'result');
+    if (result?.type !== 'result' || result.failure === undefined) {
+      throw new Error('expected a typed failure on the result chunk');
+    }
+    expect(result.failure.class).toBe('quota_exhausted');
+    expect(result.failure.resetAt).toBeUndefined();
+  });
+
   test('passes systemPrompt via ACP _meta, supports resume/fork fallback, and parses structuredOutput', async () => {
     const wrapper = await createFakeBinaryWrapper();
     const { spawner } = createFakeSpawner();
