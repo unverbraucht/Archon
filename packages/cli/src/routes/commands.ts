@@ -234,6 +234,8 @@ export async function runTrigger({
       inputs: typeof values.inputs === 'string' ? values.inputs : undefined,
       item: typeof values.item === 'string' ? values.item : undefined,
       noItem: values['no-item'] === true,
+      startConfig: typeof values['start-config'] === 'string' ? values['start-config'] : undefined,
+      noInheritConfig: values['no-inherit-config'] === true,
       limit: typeof values.limit === 'string' ? values.limit : undefined,
       yes: values.yes === true,
     },

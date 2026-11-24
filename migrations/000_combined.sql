@@ -607,6 +607,7 @@ CREATE TABLE IF NOT EXISTS remote_agent_start_receipt_bindings (
   event_input_names TEXT,
   item_key TEXT,
   checkout_from TEXT,
+  run_config_override TEXT,
   preparation_status VARCHAR(20) NOT NULL CHECK (preparation_status IN ('pending', 'preparing', 'failed', 'rejected', 'unmatched', 'complete')),
   preparation_owner TEXT,
   preparation_error TEXT,
@@ -749,6 +750,10 @@ ALTER TABLE remote_agent_start_receipt_bindings ADD COLUMN IF NOT EXISTS item_ke
 -- A binding refused for its pack's forge needs: the typed reasons and remedies, beside
 -- preparation_error, which keeps only the failed boundary.
 ALTER TABLE remote_agent_start_receipt_bindings ADD COLUMN IF NOT EXISTS forge_refusal TEXT;
+
+-- The run config a fire chose for this start (a file, or none inherited), kept beside the
+-- intent for the same reason: an older binary runs the start on the config it chose itself.
+ALTER TABLE remote_agent_start_receipt_bindings ADD COLUMN IF NOT EXISTS run_config_override TEXT;
 
 -- The durable thing runs are about: a key within a project, and when it was first named.
 -- No status, stage or config; where an item stands is derived from its runs. project_key

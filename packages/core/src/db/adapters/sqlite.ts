@@ -724,6 +724,7 @@ export class SqliteAdapter implements IDatabase {
         event_input_names TEXT,
         item_key TEXT,
         checkout_from TEXT,
+        run_config_override TEXT,
         preparation_status TEXT NOT NULL CHECK (preparation_status IN ('pending', 'preparing', 'failed', 'rejected', 'unmatched', 'complete')),
         preparation_owner TEXT,
         preparation_error TEXT,

@@ -68,6 +68,7 @@ export {
   resourceStartDispositionSchema,
   sourceReceiptInputSchema,
   resourceStartBindingIntentSchema,
+  runConfigOverrideSchema,
 } from './resource-start';
 export type {
   PreparedWorkflowLaunch,
@@ -75,6 +76,7 @@ export type {
   ResourceStartDisposition,
   SourceReceiptInput,
   ResourceStartBindingIntent,
+  RunConfigOverride,
 } from './resource-start';
 export type {
   WorkflowRunConfigLayer,

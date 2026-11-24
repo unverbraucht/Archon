@@ -72,6 +72,11 @@ export const cliArgOptions: CliArgOptions = {
   detach: { type: 'boolean' },
   'no-wait': { type: 'boolean' },
   'no-item': { type: 'boolean' },
+  // `trigger fire --start-config <file>`: the run config this one start uses, outranking the
+  // config its item carries. `--no-inherit-config`: drop the item's config for this start, so
+  // the binding's `configSource` applies.
+  'start-config': { type: 'string' },
+  'no-inherit-config': { type: 'boolean' },
   all: { type: 'boolean' },
   status: { type: 'string' },
   limit: { type: 'string' },

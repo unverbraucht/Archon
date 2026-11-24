@@ -39,6 +39,7 @@ import {
   resourceStartBindingIntentSchema,
   checkoutHandoffSchema,
   forgeRefusalSchema,
+  runConfigOverrideSchema,
   type ForgeRefusal,
 } from '@archon/workflows/schemas/resource-start';
 import { workflowRunStatusSchema } from '@archon/workflows/schemas/workflow-run';
@@ -302,6 +303,7 @@ function readStoredIntent(
   intent: unknown,
   eventInputNames: unknown,
   checkoutFrom: unknown,
+  runConfigOverride: unknown,
   itemKey: unknown
 ): ResourceStartBindingIntent {
   const parsed = resourceStartBindingIntentSchema.parse(parseStoredJson(intent));
@@ -309,11 +311,18 @@ function readStoredIntent(
     typeof itemKey === 'string' ? { ...parsed, itemKey } : parsed,
     eventInputNames
   );
-  // A malformed hand-off throws like a malformed intent: read as absent, the start would
-  // run on the branch with no commit pin.
-  return checkoutFrom == null
-    ? stored
-    : { ...stored, checkoutFrom: checkoutHandoffSchema.parse(parseStoredJson(checkoutFrom)) };
+  // A malformed hand-off or run-config override throws like a malformed intent: read as
+  // absent, the start would run on the branch, or the config, the record says it does not.
+  const pinned =
+    checkoutFrom == null
+      ? stored
+      : { ...stored, checkoutFrom: checkoutHandoffSchema.parse(parseStoredJson(checkoutFrom)) };
+  return runConfigOverride == null
+    ? pinned
+    : {
+        ...pinned,
+        runConfigOverride: runConfigOverrideSchema.parse(parseStoredJson(runConfigOverride)),
+      };
 }
 
 function withEventInputs(
@@ -379,7 +388,13 @@ function inspectBinding(row: Record<string, unknown>): StartBindingInspection {
     intent:
       row.intent == null
         ? null
-        : readStoredIntent(row.intent, row.event_input_names, row.checkout_from, row.item_key),
+        : readStoredIntent(
+            row.intent,
+            row.event_input_names,
+            row.checkout_from,
+            row.run_config_override,
+            row.item_key
+          ),
     requestStatus,
     disposition: requestDisposition,
   };

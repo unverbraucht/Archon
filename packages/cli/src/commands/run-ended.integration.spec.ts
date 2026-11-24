@@ -1080,6 +1080,68 @@ describe("an item's later starts", () => {
     expect(runConfig(runs[4]).keys).toEqual(['env.CONFIG_PROOF']);
   }, 90_000);
 
+  test('a fire moves an item off the config it carries, and --no-inherit-config drops it', async () => {
+    const fixture = await makeFixture('item-config-override');
+    const declared = join(fixture.root, 'declared.yaml');
+    writeFileSync(declared, 'env:\n  CONFIG_PROOF: declared\n');
+    const flash = join(fixture.root, 'flash.yaml');
+    writeFileSync(flash, 'env:\n  CONFIG_PROOF: flash\n');
+    const fireArgs = (extra: string[] = []): string[] => [
+      'trigger',
+      'fire',
+      '--config',
+      configuredBinding(fixture, 'override', declared),
+      '--item',
+      'issue-1',
+      '--inputs',
+      inputsFile(fixture),
+      ...extra,
+    ];
+
+    // The binding's own config starts the item the first time.
+    await fixture.cli(fireArgs());
+    const [first] = await waitFor(() => completedRuns(fixture, 1), 'the first fire');
+    expect(runConfig(first)).toMatchObject({
+      source: { label: 'declared.yaml' },
+      keys: ['env.CONFIG_PROOF'],
+    });
+
+    // Fired with a config of its own, the start runs on it. This is the lever that moves a
+    // card off a worker without re-filing it: the item inherits what the run it just started
+    // carried, so the next start would stay on `flash.yaml` even without the flag.
+    await fixture.cli(fireArgs(['--start-config', flash]));
+    const [, overridden] = await waitFor(() => completedRuns(fixture, 2), 'the overridden fire');
+    expect(runConfig(overridden)).toMatchObject({
+      source: { label: 'flash.yaml' },
+      keys: ['env.CONFIG_PROOF'],
+    });
+
+    // A fire that names no config keeps the documented default: the item's own config wins.
+    await fixture.cli(fireArgs());
+    const [, , inheriting] = await waitFor(() => completedRuns(fixture, 3), 'the plain fire');
+    expect(runConfig(inheriting).source?.label).toBe(`run ${overridden?.id} (flash.yaml)`);
+
+    // Dropping the inherited config leaves the binding's `configSource` for this start.
+    await fixture.cli(fireArgs(['--no-inherit-config']));
+    const [, , , dropped] = await waitFor(() => completedRuns(fixture, 4), 'the dropped fire');
+    expect(runConfig(dropped)).toMatchObject({
+      source: { label: 'declared.yaml' },
+      keys: ['env.CONFIG_PROOF'],
+    });
+
+    // The two flags say the same thing twice, and an unreadable config file is refused
+    // before anything is recorded.
+    const both = await fixture.attempt(fireArgs(['--start-config', flash, '--no-inherit-config']));
+    expect(both.exitCode).not.toBe(0);
+    expect(both.stderr).toContain('--start-config already outranks');
+    const missing = await fixture.attempt(fireArgs(['--start-config', join(fixture.root, 'gone')]));
+    expect(missing.exitCode).not.toBe(0);
+    expect(missing.stderr).toContain('Unable to read run config');
+    expect(
+      fixture.rows<{ count: number }>('SELECT COUNT(*) AS count FROM remote_agent_start_receipts')
+    ).toEqual([{ count: 4 }]);
+  }, 90_000);
+
   test('a start on an item whose latest run cannot be read is rejected, not run on defaults', async () => {
     const fixture = await makeFixture('item-unreadable');
     const config = join(fixture.root, 'a.yaml');
