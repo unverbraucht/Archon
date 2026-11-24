@@ -19,11 +19,13 @@ export function failureClassOfThrown(error: unknown): ProviderFailureClass {
 export function failureResult(
   failureClass: ProviderFailureClass,
   errorSubtype: string,
-  evidence: string | undefined
+  evidence: string | undefined,
+  resetAt?: string
 ): ResultChunk {
   const failure: ProviderFailure = {
     class: failureClass,
     evidence: evidence?.trim() || errorSubtype,
+    ...(resetAt !== undefined ? { resetAt } : {}),
   };
   return {
     type: 'result',

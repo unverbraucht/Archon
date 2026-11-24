@@ -85,6 +85,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- An Antigravity node that hits the CLI's subscription window now fails as an exhausted provider quota instead of a content problem. `agy` answers "Individual quota reached … Resets in 2m31s" as ordinary assistant text and completes the turn, so a node with `output_format:` failed `schema_unmet` and the run ended; the provider now reads that notice, reports `quota_exhausted` with the reset the notice names, and the run pauses until then and continues by itself. A notice with no readable reset still reports `quota_exhausted`, so the run ends with resume advice rather than waiting on a deadline the CLI never gave. Only a reply that is the notice is classified: an answer that mentions a quota keeps its turn.
+
 - `archon pack bindings --force` says when it changes or drops the run config its starts will use. A regeneration that omits `--config` puts those starts back on the install's config, and the file it replaces is the only record of the config a lane ran on; it is now named in a warning, and rewriting the same config says nothing.
 
 - A run whose row the store created without a caller-reserved id carries a UUID, so a `workflow run --detach` start of a workflow that declares a `resource:` is admitted instead of cancelled a second later with `Invalid UUID`. Every other start path already reserved the id; the store fell back to the SQLite column's hex default.

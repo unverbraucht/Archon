@@ -36,4 +36,5 @@ Under `assistants.agy` in `.archon/config.yaml`:
 
 - `sandbox:` on a workflow node is Claude's object form and is not supported; the engine warns and ignores it. Use `assistants.agy.sandbox`.
 - Structured output is best-effort: the schema is appended to the prompt, the reply is parsed and repaired, and Archon validates it before handing it to the next node.
+- An exhausted subscription window is a typed quota failure, not a content problem: `agy` completes the turn with a notice such as `⚠ Individual quota reached. … Resets in 2m31s.`, which the provider reports as `quota_exhausted` with that reset so the run pauses and continues instead of failing `schema_unmet`.
 - ACP reports token usage and stop reasons, but no monetary cost and no turn count.
