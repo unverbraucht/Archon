@@ -13,7 +13,6 @@ import {
   type ResultChunk,
   type SendQueryOptions,
 } from '@archon/provider-contract';
-import { createLogger } from '@archon/paths';
 import {
   ACP_AUTH_REQUIRED_CODE,
   ACP_INVALID_PARAMS_CODE,
@@ -31,13 +30,6 @@ import { readQuotaNotice } from './quota-notice';
 import { drainHookAuditEvents, prepareTurnHooks, type PreparedTurnHooks } from './hooks';
 import { AcpStreamMapper, mapAcpStopReason, mapAcpUsage, type AcpUsage } from './stream-mapper';
 import { augmentPromptForJsonSchema, tryParseStructuredOutput } from './structured-output';
-
-/** Lazy so a test can install its own logger before the first notice arrives. */
-let cachedLog: ReturnType<typeof createLogger> | undefined;
-function getLog(): ReturnType<typeof createLogger> {
-  if (!cachedLog) cachedLog = createLogger('provider.agy');
-  return cachedLog;
-}
 
 interface AcpInitializeResult {
   agentInfo?: { name?: string; version?: string };
@@ -708,10 +700,9 @@ function buildSuccessResult(input: {
   if (structuredOutput === undefined) {
     const quota = readQuotaNotice(input.replyText, new Date());
     if (quota) {
-      getLog().warn(
-        { resetAt: quota.resetAt, sessionId: input.sessionId },
-        'provider.agy_quota_notice'
-      );
+      // Nothing is logged here: this package runs inside a provider plugin process whose stdout
+      // is the JSON-RPC channel, so a log line there fails the turn as an invalid message. The
+      // notice travels as the failure's evidence, which the engine records with the node.
       return failureResult(quota.class, 'agy_quota_exhausted', quota.evidence, quota.resetAt);
     }
   }
