@@ -4,12 +4,13 @@ import type { AssistantMessage, StopReason, Usage } from '@earendil-works/pi-ai'
 import {
   toolCallSchema,
   truncateToolOutput,
+  type ProviderFailureClass,
   type ProviderStopReason,
   type ModelCallUsage,
 } from '@archon/provider-contract';
 
 import type { MessageChunk, ResultChunk, TokenUsage } from '../../types';
-import { unknownFailureResult } from '../../shared/failure';
+import { classOfHttpStatus, failureResult, unknownFailureResult } from '../../shared/failure';
 import type { PiExtensionTurn } from './extension-error-broker';
 
 let cachedLog: ReturnType<typeof createLogger> | undefined;
@@ -247,6 +248,30 @@ function piStopReason(reason: StopReason): ProviderStopReason | undefined {
 }
 
 /**
+ * A status where the text starts: Pi's normalizer writes `"429: <body>"` when the vendor
+ * sent a body, and the vendor SDK keeps `"429 status code (no body)"` otherwise. Both put
+ * the number first, so `^` is the anchor — a status quoted later in prose is not matched.
+ */
+const LEADING_HTTP_STATUS = /^(\d{3})\b/;
+
+/**
+ * The class of a failed turn from the leading HTTP status, or `unknown` when the text does
+ * not start with one. Pi gives the event bridge no typed error: `stopReason` says `error`
+ * and everything else is inside this message, so the status is the one structured value
+ * that survives. The class comes from that number through the shared status table, never
+ * from the words after it.
+ *
+ * At this SDK version a dropped connection carries neither a status nor an errno — pi-ai
+ * reports it as the bare `Connection error.` and appends the cause chain only from 1.6 — so
+ * it stays `unknown` on purpose rather than matching prose.
+ */
+export function failureClassFromMessage(message: string | undefined): ProviderFailureClass {
+  const match = LEADING_HTTP_STATUS.exec(message ?? '');
+  if (!match) return 'unknown';
+  return classOfHttpStatus(Number(match[1]));
+}
+
+/**
  * Build the terminal `result` chunk from every message the prompt produced.
  * Usage and cost are summed over all assistant messages plus `sideCalls`, the usage of
  * model calls that added no message (see sumPromptUsage); stopReason, model and error
@@ -275,10 +300,10 @@ export function buildResultChunk(
   const isError = last.stopReason === 'error' || last.stopReason === 'aborted';
 
   // Built by assignment on a typed value so a misspelled key fails to compile.
-  // Unclassified: Pi folds a setup `ModelsError` into this message's text, so its
-  // `code` never reaches Archon.
+  // The subtype stays Pi's stop reason: the class is the typed channel, and a per-status
+  // subtype would name the same fact twice.
   const chunk: ResultChunk = isError
-    ? unknownFailureResult(last.stopReason, last.errorMessage)
+    ? failureResult(failureClassFromMessage(last.errorMessage), last.stopReason, last.errorMessage)
     : { type: 'result' };
   if (tokens) chunk.tokens = tokens;
   if (tokens?.cost !== undefined) chunk.cost = tokens.cost;
