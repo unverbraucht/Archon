@@ -110,9 +110,8 @@ async function fireRunConfigOverride(
 ): Promise<RunConfigOverride | undefined> {
   if (options.noInheritConfig === true) return { kind: 'binding' };
   if (options.startConfig === undefined) return undefined;
-  const path = isAbsolute(options.startConfig)
-    ? options.startConfig
-    : resolve(config.binding.launch.cwd, options.startConfig);
+  // `resolve` leaves an absolute path alone, so the binding's cwd only decides a relative one.
+  const path = resolve(config.binding.launch.cwd, options.startConfig);
   if (!recorded) await loadWorkflowRunConfigFile(path);
   return { kind: 'file', path };
 }

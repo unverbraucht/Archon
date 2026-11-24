@@ -298,14 +298,26 @@ export function parseStoredJson(value: unknown): unknown {
   return typeof value === 'string' ? JSON.parse(value) : value;
 }
 
+/**
+ * The columns `storableIntent` splits a binding into, as a row carries them. Named rather than
+ * positional because three of the values are bare `unknown`: swapped arguments would type-check.
+ */
+interface StoredIntentColumns {
+  intent: unknown;
+  eventInputNames: unknown;
+  checkoutFrom: unknown;
+  runConfigOverride: unknown;
+  itemKey: unknown;
+}
+
 /** Reverses `storableIntent` in `./start-receipt-writes`. */
-function readStoredIntent(
-  intent: unknown,
-  eventInputNames: unknown,
-  checkoutFrom: unknown,
-  runConfigOverride: unknown,
-  itemKey: unknown
-): ResourceStartBindingIntent {
+function readStoredIntent({
+  intent,
+  eventInputNames,
+  checkoutFrom,
+  runConfigOverride,
+  itemKey,
+}: StoredIntentColumns): ResourceStartBindingIntent {
   const parsed = resourceStartBindingIntentSchema.parse(parseStoredJson(intent));
   const stored = withEventInputs(
     typeof itemKey === 'string' ? { ...parsed, itemKey } : parsed,
@@ -388,13 +400,13 @@ function inspectBinding(row: Record<string, unknown>): StartBindingInspection {
     intent:
       row.intent == null
         ? null
-        : readStoredIntent(
-            row.intent,
-            row.event_input_names,
-            row.checkout_from,
-            row.run_config_override,
-            row.item_key
-          ),
+        : readStoredIntent({
+            intent: row.intent,
+            eventInputNames: row.event_input_names,
+            checkoutFrom: row.checkout_from,
+            runConfigOverride: row.run_config_override,
+            itemKey: row.item_key,
+          }),
     requestStatus,
     disposition: requestDisposition,
   };

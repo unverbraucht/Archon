@@ -356,8 +356,9 @@ async function bindingItemRunConfig(
  * file's config is written once for the install (`pack bindings --config`), a default for an
  * item's first run, not a change to this item's config.
  *
- * Every path reads a file, and an unreadable one throws here rather than letting the start
- * run on a config the record does not name.
+ * A file is read only when its branch is taken, so a config the start does not use cannot fail
+ * it: a binding whose `configSource` file has gone still starts on the item's own config, as it
+ * did before the override existed.
  */
 async function bindingRunConfig(
   host: WorkflowHost,
@@ -367,11 +368,12 @@ async function bindingRunConfig(
   if (intent.runConfigOverride?.kind === 'file') {
     return await loadWorkflowRunConfigFile(intent.runConfigOverride.path);
   }
-  const declared = intent.launch.configSource
-    ? await loadWorkflowRunConfigFile(intent.launch.configSource)
-    : undefined;
-  if (intent.runConfigOverride?.kind === 'binding') return declared;
-  return (await bindingItemRunConfig(host, intent, receiptId)) ?? declared;
+  const declared = async (): Promise<WorkflowRunConfigInput | undefined> =>
+    intent.launch.configSource
+      ? await loadWorkflowRunConfigFile(intent.launch.configSource)
+      : undefined;
+  if (intent.runConfigOverride?.kind === 'binding') return await declared();
+  return (await bindingItemRunConfig(host, intent, receiptId)) ?? (await declared());
 }
 
 async function prepareClaimedBinding(

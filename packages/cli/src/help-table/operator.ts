@@ -124,7 +124,7 @@ export const operatorHelp: HelpGroup = {
     {
       command: 'trigger',
       subcommand: 'fire',
-      spec: 'trigger fire --config <file> [--delivery-id <key>] [--inputs <file>] [--item <key> | --no-item]',
+      spec: 'trigger fire --config <file> [--delivery-id <key>] [--inputs <file>] [--item <key> | --no-item] [--start-config <file> | --no-inherit-config]',
       description: 'Record a configured start and drain its execution host',
       scopedFlags: [
         {
@@ -132,6 +132,14 @@ export const operatorHelp: HelpGroup = {
           description: 'Deduplicate this delivery within the configured source',
         },
         { spec: '--inputs <file>', description: 'Read event input values from a JSON object' },
+        {
+          spec: '--start-config <file>',
+          description: "Run this one start on this run config, outranking the item's own",
+        },
+        {
+          spec: '--no-inherit-config',
+          description: "Drop the config the item carries for this start; the binding's applies",
+        },
       ],
     },
     {

@@ -1129,6 +1129,24 @@ describe("an item's later starts", () => {
       keys: ['env.CONFIG_PROOF'],
     });
 
+    // A binding whose own config file has gone does not fail a start that uses the item's
+    // config instead: a file is read only for the start that uses it.
+    await fixture.cli([
+      'trigger',
+      'fire',
+      '--config',
+      configuredBinding(fixture, 'gone', join(fixture.root, 'not-there.yaml')),
+      '--item',
+      'issue-1',
+      '--inputs',
+      inputsFile(fixture),
+    ]);
+    const [, , , , survivor] = await waitFor(
+      () => completedRuns(fixture, 5),
+      'the fire whose binding config is gone'
+    );
+    expect(runConfig(survivor).source?.label).toBe(`run ${dropped?.id} (declared.yaml)`);
+
     // The two flags say the same thing twice, and an unreadable config file is refused
     // before anything is recorded.
     const both = await fixture.attempt(fireArgs(['--start-config', flash, '--no-inherit-config']));
@@ -1139,7 +1157,7 @@ describe("an item's later starts", () => {
     expect(missing.stderr).toContain('Unable to read run config');
     expect(
       fixture.rows<{ count: number }>('SELECT COUNT(*) AS count FROM remote_agent_start_receipts')
-    ).toEqual([{ count: 4 }]);
+    ).toEqual([{ count: 5 }]);
   }, 90_000);
 
   test('a start on an item whose latest run cannot be read is rejected, not run on defaults', async () => {
