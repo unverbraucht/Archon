@@ -191,6 +191,92 @@ describe('AgyProvider conformance and runtime behavior', () => {
     expect(result?.type === 'result' && result.text).toBe('Permission denied.');
   });
 
+  test('skipPermissions starts the CLI with the flag, and the tool policy still arrives as a hook', async () => {
+    const wrapper = await createFakeBinaryWrapper();
+    const { spawner, spawnedArgs } = createFakeSpawner();
+    const provider = new AgyProvider(spawner, pluginEntry);
+    const assistantConfig = { agyBinaryPath: wrapper };
+
+    // Default: the CLI prompts, and the client answers from the node's policy.
+    await Array.fromAsync(
+      provider.sendQuery('ping', tmpdir(), undefined, {
+        assistantConfig,
+        nodeConfig: { denied_tools: ['run_command'] },
+      })
+    );
+    const optIn = spawnedArgs.at(-1) ?? [];
+    expect(optIn).not.toContain('--dangerously-skip-permissions');
+
+    // Opted in: the CLI asks nothing, so the answer below comes from the hook alone —
+    // the CLI evaluates and honours a hook denial with this flag set.
+    await Array.fromAsync(
+      provider.sendQuery('ping', tmpdir(), undefined, {
+        assistantConfig: { ...assistantConfig, skipPermissions: true },
+        nodeConfig: { denied_tools: ['run_command'] },
+      })
+    );
+    const unsafe = spawnedArgs.at(-1) ?? [];
+    expect(unsafe).toContain('--dangerously-skip-permissions');
+    // The hook directory is still mounted, which is what keeps the denial enforced.
+    const hookDirAt = unsafe.lastIndexOf('--add-dir');
+    expect(hookDirAt).toBeGreaterThan(-1);
+    expect(unsafe[hookDirAt + 1]).toContain('archon-agy-hooks-');
+
+    // With the CLI asking nothing, the hook is the only refusal left — and it refuses.
+    const chunks = await Array.fromAsync(
+      provider.sendQuery('hook-turn', tmpdir(), undefined, {
+        assistantConfig: { ...assistantConfig, skipPermissions: true },
+        nodeConfig: { denied_tools: ['run_command'] },
+      })
+    );
+    expect(chunks.some(c => c.type === 'tool_call_update' && c.status === 'failed')).toBe(true);
+    const result = chunks.find(c => c.type === 'result');
+    expect(result?.type === 'result' && result.text).toBe('Hook denied tool.');
+  });
+
+  test('classifies an in-band quota notice as an exhausted window with its reset', async () => {
+    const wrapper = await createFakeBinaryWrapper();
+    const { spawner } = createFakeSpawner();
+    const provider = new AgyProvider(spawner, pluginEntry);
+
+    const before = Date.now();
+    const chunks = await Array.fromAsync(
+      provider.sendQuery('quota-turn', tmpdir(), undefined, {
+        assistantConfig: { agyBinaryPath: wrapper },
+      })
+    );
+    const result = chunks.find(c => c.type === 'result');
+    expect(result?.type === 'result' && result.isError).toBe(true);
+    if (result?.type !== 'result' || result.failure === undefined) {
+      throw new Error('expected a typed failure on the result chunk');
+    }
+    expect(result.failure.class).toBe('quota_exhausted');
+    expect(result.failure.evidence).toContain('Individual quota reached');
+    const resetAt = Date.parse(result.failure.resetAt ?? '');
+    expect(resetAt - before).toBeGreaterThan(120_000);
+    expect(resetAt - before).toBeLessThanOrEqual(151_000 + 2_000);
+    // The notice is what the operator sees in the log; the node never reports it as output.
+    expect(result.text).toBeUndefined();
+  });
+
+  test('a quota notice that names no reset stays exhausted and carries no deadline', async () => {
+    const wrapper = await createFakeBinaryWrapper();
+    const { spawner } = createFakeSpawner();
+    const provider = new AgyProvider(spawner, pluginEntry);
+
+    const chunks = await Array.fromAsync(
+      provider.sendQuery('quota-turn-no-reset', tmpdir(), undefined, {
+        assistantConfig: { agyBinaryPath: wrapper },
+      })
+    );
+    const result = chunks.find(c => c.type === 'result');
+    if (result?.type !== 'result' || result.failure === undefined) {
+      throw new Error('expected a typed failure on the result chunk');
+    }
+    expect(result.failure.class).toBe('quota_exhausted');
+    expect(result.failure.resetAt).toBeUndefined();
+  });
+
   test('passes systemPrompt via ACP _meta, supports resume/fork fallback, and parses structuredOutput', async () => {
     const wrapper = await createFakeBinaryWrapper();
     const { spawner } = createFakeSpawner();
