@@ -25,13 +25,13 @@ const NOTICE_PREFIX = /^(?:\s|\u26A0|\uFE0F)+/u;
 /** A notice that names when the window reopens: `Resets in 2m31s`, `resets in 1h`. */
 const RESET_LINE = /^resets?\s+in\b/iu;
 
-/** `Resets in 2m31s`, `resets in 1h`, `Resets in 45s`. */
-const RESET_CLAUSE = /resets?\s+in\s+([0-9][0-9hms.\s]*)/iu;
+/** `Resets in 2m31s`, `resets in 1h`, `Resets in 45s`; the last one wins. */
+const RESET_CLAUSE = /resets?\s+in\s+([0-9][0-9hms.\s]*)/giu;
 
 const DURATION_PART = /(\d+(?:\.\d+)?)\s*([hms])/giu;
 
-/** Longer than any quota notice, and shorter than an answer that also carries one. */
-const MAX_NOTICE_CHARS = 600;
+/** A sanity bound: the CLI repeats the notice on a countdown, so a turn can carry several. */
+const MAX_NOTICE_CHARS = 2_000;
 
 const MAX_RESET_SECONDS = 30 * 24 * 60 * 60;
 
@@ -41,7 +41,10 @@ const MAX_RESET_SECONDS = 30 * 24 * 60 * 60;
  * advice rather than wait on a deadline the vendor never gave.
  */
 function readResetAt(text: string, now: Date): string | undefined {
-  const clause = RESET_CLAUSE.exec(text)?.[1];
+  const clauses = [...text.matchAll(RESET_CLAUSE)];
+  // The CLI repeats the notice as the window counts down (`2m34s`, then `2m29s`), so the last
+  // clause is the latest remaining time, not the first.
+  const clause = clauses[clauses.length - 1]?.[1];
   if (clause === undefined) return undefined;
   let seconds = 0;
   let matched = false;

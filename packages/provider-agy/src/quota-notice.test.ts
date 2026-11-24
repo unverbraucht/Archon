@@ -20,11 +20,18 @@ describe('readQuotaNotice', () => {
     expect(failure?.evidence).toContain('Individual quota reached');
   });
 
-  test('the notice the real CLI repeats chunk by chunk is still one notice', () => {
-    const notice =
-      '⚠ Individual quota reached. Please upgrade your subscription to increase your limits. ' +
-      'Resets in 2m31s.';
-    expect(readQuotaNotice(notice + notice, NOW)?.class).toBe('quota_exhausted');
+  test('the reply the CLI actually sent is read, and the countdown is the later clause', () => {
+    // Verbatim from run e02474ea: four chunks, each its own paragraph, the window counting down.
+    const reply = ['2m34s', '2m32s', '2m31s', '2m29s']
+      .map(
+        reset =>
+          `\n⚠ Individual quota reached. Please upgrade your subscription to increase your limits. ` +
+          `Resets in ${reset}.\n`
+      )
+      .join('');
+    const failure = readQuotaNotice(reply, NOW);
+    expect(failure?.class).toBe('quota_exhausted');
+    expect(secondsUntil(failure)).toBe(149);
   });
 
   test('a notice that names no reset keeps the class and drops the deadline', () => {

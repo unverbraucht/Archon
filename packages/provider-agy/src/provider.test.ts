@@ -252,9 +252,10 @@ describe('AgyProvider conformance and runtime behavior', () => {
     }
     expect(result.failure.class).toBe('quota_exhausted');
     expect(result.failure.evidence).toContain('Individual quota reached');
+    // The CLI counts the window down, so the last notice is the remaining time to wait.
     const resetAt = Date.parse(result.failure.resetAt ?? '');
-    expect(resetAt - before).toBeGreaterThan(120_000);
-    expect(resetAt - before).toBeLessThanOrEqual(151_000 + 2_000);
+    expect(resetAt - before).toBeGreaterThan(147_000);
+    expect(resetAt - before).toBeLessThanOrEqual(149_000 + 2_000);
     // The notice is what the operator sees in the log; the node never reports it as output.
     expect(result.text).toBeUndefined();
   });
