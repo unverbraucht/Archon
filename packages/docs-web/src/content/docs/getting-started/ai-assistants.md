@@ -324,6 +324,8 @@ Archon's node tool policy is enforced twice: the ACP permission requests are ans
 
 Archon adds no MCP servers, skills or plugins to a node. `agy` still loads the user-global customizations in `~/.gemini/config`, so a node that names `mcp:`, `skills:` or `plugins:` is refused before any spend rather than silently running without the capability its author asked for. Structured output is best-effort: Archon asks for the schema in the prompt, parses and repairs the reply, and validates it before the next node runs.
 
+When the subscription window is used up, `agy` does not raise an error: the turn completes and its reply is a notice such as `⚠ Individual quota reached. … Resets in 2m31s.` Archon reads that notice as an exhausted provider quota and its reset, so the run pauses and continues by itself (see [`workflows.autoResumeOnQuotaReset`](/reference/configuration/)). A notice that names no reset ends the run with the notice in its failure, and you resume it once the window reopens.
+
 ### Antigravity config keys
 
 ```yaml
