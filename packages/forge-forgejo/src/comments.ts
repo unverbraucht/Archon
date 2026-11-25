@@ -36,24 +36,9 @@ function commentRecord(ref: PrRef, comment: Comment): ForgeCommentRecord {
   };
 }
 
-/**
- * A comment belongs to the item when its web URL names the same repository and the same number.
- *
- * The host is **not** part of that test. Forgejo builds these URLs from its own `ROOT_URL`, which
- * says nothing about the address a client reached it on: on 2026-11-25 the instance still returned
- * `http://nas.kevin-read.com:3864/...` while every client had moved to the LAN address, so every
- * `workitem.comment.upsert` was written, read back, compared against the *client's* host, and
- * reported `unverified` — which made the review guard fail and killed engine reviews before they
- * judged anything. A vanity domain or a proxy in front of the forge does the same thing.
- *
- * The comparison that carries the meaning is the path: `/<repo>/issues/<n>` or `/<repo>/pulls/<n>`.
- * The host-exact form is still accepted first, so a well-configured instance never takes the
- * fallback.
- */
 function commentBelongsToRef(comment: Comment, ref: PrRef): boolean {
   const { webRoot } = location(ref.repo);
   const expectedPrefix = `${webRoot}/${ref.repo.path}/`.toLowerCase();
-  const expectedPath = `/${ref.repo.path}`.toLowerCase();
   const suffixIssue = `/issues/${String(ref.number)}`;
   const suffixPull = `/pulls/${String(ref.number)}`;
   const urls = [comment.issue_url, comment.pull_request_url].filter(
@@ -62,14 +47,10 @@ function commentBelongsToRef(comment: Comment, ref: PrRef): boolean {
   if (urls.length === 0) return true;
   return urls.some(url => {
     const lower = url.toLowerCase();
-    const endsAtItem = lower.endsWith(suffixIssue) || lower.endsWith(suffixPull);
-    if (!endsAtItem) return false;
-    if (lower.startsWith(expectedPrefix)) return true;
-    try {
-      return new URL(lower).pathname.toLowerCase().startsWith(`${expectedPath}/`);
-    } catch {
-      return false;
-    }
+    return (
+      lower.startsWith(expectedPrefix) &&
+      (lower.endsWith(suffixIssue) || lower.endsWith(suffixPull))
+    );
   });
 }
 
