@@ -279,6 +279,92 @@ describe('work items, labels, search, and comments', () => {
     });
   });
 
+  test('workitem.comment.upsert accepts its own comment when the instance names another host', async () => {
+    // Forgejo builds web URLs from ROOT_URL, which can be a name the client no longer reaches —
+    // the LAN switch on 2026-11-25 made every write `unverified` for exactly this reason.
+    const marker = '<!-- archon-report -->';
+    const fetchImpl: Fetch = async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/issues/31')) return json(sampleIssue());
+      if (init?.method === 'POST' && url.endsWith('/issues/31/comments')) {
+        return json(
+          {
+            id: 601,
+            html_url: 'http://nas.kevin-read.com:3864/alice/project/issues/31#comment',
+            issue_url: 'http://nas.kevin-read.com:3864/alice/project/issues/31',
+            body: (JSON.parse(String(init.body)) as { body: string }).body,
+            user: { id: 9, login: 'bob' },
+          },
+          201
+        );
+      }
+      if (url.endsWith('/issues/comments/601')) {
+        return json({
+          id: 601,
+          html_url: 'http://nas.kevin-read.com:3864/alice/project/issues/31#comment',
+          issue_url: 'http://nas.kevin-read.com:3864/alice/project/issues/31',
+          body: `${marker}\nv1`,
+          user: { id: 9, login: 'bob' },
+        });
+      }
+      if (url.includes('/issues/31/comments')) return json([]);
+      return json({}, 404);
+    };
+    const written = await handleForgejoOperation(
+      {
+        operationId: 'cm-host',
+        op: 'workitem.comment.upsert',
+        subject: { kind: 'issue', ref },
+        marker,
+        body: `${marker}\nv1`,
+      },
+      { token: 'tok', fetch: fetchImpl }
+    );
+    expect(written.ok).toBe(true);
+  });
+
+  test('workitem.comment.upsert still refuses a comment on another item', async () => {
+    const marker = '<!-- archon-report -->';
+    const fetchImpl: Fetch = async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/issues/31')) return json(sampleIssue());
+      if (init?.method === 'POST' && url.endsWith('/issues/31/comments')) {
+        return json(
+          {
+            id: 602,
+            html_url: 'http://elsewhere.test/alice/project/issues/99#comment',
+            issue_url: 'http://elsewhere.test/alice/project/issues/99',
+            body: (JSON.parse(String(init.body)) as { body: string }).body,
+            user: { id: 9, login: 'bob' },
+          },
+          201
+        );
+      }
+      if (url.endsWith('/issues/comments/602')) {
+        return json({
+          id: 602,
+          html_url: 'http://elsewhere.test/alice/project/issues/99#comment',
+          issue_url: 'http://elsewhere.test/alice/project/issues/99',
+          body: `${marker}\nv1`,
+          user: { id: 9, login: 'bob' },
+        });
+      }
+      if (url.includes('/issues/31/comments')) return json([]);
+      return json({}, 404);
+    };
+    const written = await handleForgejoOperation(
+      {
+        operationId: 'cm-other-item',
+        op: 'workitem.comment.upsert',
+        subject: { kind: 'issue', ref },
+        marker,
+        body: `${marker}\nv1`,
+      },
+      { token: 'tok', fetch: fetchImpl }
+    );
+    expect(written).toMatchObject({ ok: false });
+  });
+
   test('workitem.comment.upsert creates, updates in place, and workitem.comments reads back', async () => {
     const marker = '<!-- archon-report -->';
     const comments: {
