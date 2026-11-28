@@ -60,8 +60,16 @@ export async function handleForgejoPrMergeState(
       true
     );
   }
-  const mergeable =
-    pull.mergeable === true ? 'clean' : pull.mergeable === false ? 'conflict' : 'unknown';
+  /**
+   * `false` cannot mean a conflict. Forgejo reports it while it is still computing the merge, and
+   * for a draft or a closed pull request too, so only `true` justifies `clean`. The one
+   * authoritative answer is `POST /merge`, which this plugin's `pr.merge` surfaces as a 405 — and
+   * which the caller does not want spent on a read. `unknown` is the state the merge queue
+   * re-reads (`settle.ts` waits on it) rather than the state that sends a lane to rebase.
+   *
+   * A merged pull request merges cleanly by definition, whatever `mergeable` says now.
+   */
+  const mergeable = pull.merged === true || pull.mergeable === true ? 'clean' : 'unknown';
   return {
     operationId: request.operationId,
     ok: true,

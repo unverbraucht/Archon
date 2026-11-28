@@ -14,9 +14,10 @@ import { upsertComment } from './comments';
 import { mergePullRequest } from './merge';
 import { refused, unknown, unverified, type Submit } from './mutation-outcome';
 import { createPullRequest, editPullRequestBody, setDraftState } from './pull-requests';
-import { submitReview } from './reviews';
+import { replyOnThread, submitReview } from './reviews';
 import {
   addLabel,
+  closeWorkItem,
   createWorkItem,
   editWorkItemBody,
   ensureLabel,
@@ -70,8 +71,11 @@ export async function handleForgejoMutation(
       case 'attachment.put':
         return await putAttachment(request, fetchImpl, token, submit);
       case 'workitem.close':
+        return await closeWorkItem(request, fetchImpl, token, submit);
       case 'pr.thread.reply':
+        return await replyOnThread(request, fetchImpl, token, submit);
       case 'pr.thread.resolve':
+        // Forgejo's API has no way to resolve a conversation; only its web pages do.
         return refused(request, {
           kind: 'unsupported_op',
           message: `Forgejo plugin does not support ${request.op}`,

@@ -335,6 +335,8 @@ describe('pull requests', () => {
   });
 
   test('pr.merge-state compares head against base branch and reports behind count', async () => {
+    // `mergeable: false` is not a conflict: Forgejo also reports it while it is still computing
+    // the merge, and for a draft. Only `POST /merge` can say a pull request conflicts.
     const fetchImpl: Fetch = async input => {
       const url = String(input);
       if (url.endsWith('/pulls/12')) return json(samplePull({ mergeable: false }));
@@ -356,9 +358,31 @@ describe('pull requests', () => {
           base_branch: 'main',
           base_revision: 'bbb999',
           behind: 4,
-          mergeable: 'conflict',
+          mergeable: 'unknown',
           merge_commit: null,
         },
+      },
+    });
+  });
+
+  test('pr.merge-state reports a merged pull request as clean whatever mergeable says', async () => {
+    const fetchImpl: Fetch = async input => {
+      const url = String(input);
+      if (url.endsWith('/pulls/12'))
+        return json(samplePull({ mergeable: false, merged: true, merge_commit_sha: 'ddd444' }));
+      if (url.endsWith('/branches/main')) return json({ name: 'main', commit: { id: 'bbb999' } });
+      if (url.includes('/compare/')) return json({ total_commits: 0 });
+      return json({}, 404);
+    };
+    const response = await handleForgejoOperation(
+      { operationId: 'ms-2', op: 'pr.merge-state', ref },
+      { token: 'tok', fetch: fetchImpl }
+    );
+    expect(response).toMatchObject({
+      ok: true,
+      result: {
+        op: 'pr.merge-state',
+        value: { mergeable: 'clean', merge_commit: 'ddd444' },
       },
     });
   });

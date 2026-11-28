@@ -182,19 +182,15 @@ describe('credentials and error classification', () => {
   });
 
   test('refuses unsupported mutations with unsupported_op and refused outcome', async () => {
+    // Forgejo's API cannot resolve a review conversation; only its web pages do.
     const response = await handleForgejoOperation(
-      {
-        operationId: 'unsup-1',
-        op: 'workitem.close',
-        ref: { repo, number: 1 },
-        reason: 'completed',
-      },
+      { operationId: 'unsup-1', op: 'pr.thread.resolve', ref: { repo, number: 1 }, thread: 't-1' },
       { token: 'tok' }
     );
     expect(response).toMatchObject({
       ok: false,
       error: { kind: 'unsupported_op' },
-      mutation: { op: 'workitem.close', outcome: 'refused' },
+      mutation: { op: 'pr.thread.resolve', outcome: 'refused' },
     });
   });
 });
