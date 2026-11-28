@@ -543,3 +543,177 @@ describe('work items, labels, search, and comments', () => {
     expect(urls.filter(url => url.includes('/comments'))).toHaveLength(1);
   });
 });
+
+describe('workitem.close', () => {
+  const labels = [
+    { id: 1, name: 'bug', color: '#ededed' },
+    { id: 8, name: 'closed/not_planned', color: '#ededed' },
+    { id: 9, name: 'closed/duplicate', color: '#ededed' },
+  ];
+
+  /** A close request against an issue whose state and labels the fetcher decides. */
+  function harness(options: {
+    state?: 'open' | 'closed';
+    carried?: string[];
+    repoLabels?: { id: number; name: string; color: string }[];
+    closeStatus?: number;
+  }) {
+    const carried = new Set(options.carried ?? ['bug']);
+    let state: 'open' | 'closed' = options.state ?? 'open';
+    const writes: { method: string; url: string; body: string }[] = [];
+    const issue = () =>
+      json(sampleIssue({ state, labels: labels.filter(label => carried.has(label.name)) }));
+    const write = (method: string, url: string, body: string): Response => {
+      writes.push({ method, url, body });
+      if (method === 'POST') {
+        const ids = (JSON.parse(body) as { labels: number[] }).labels;
+        for (const label of labels) if (ids.includes(label.id)) carried.add(label.name);
+        return json([]);
+      }
+      const refusedWith = options.closeStatus ?? 200;
+      if (refusedWith >= 400) return json({ message: 'refused' }, refusedWith);
+      state = 'closed';
+      return json(sampleIssue({ state }));
+    };
+    const fetchImpl: Fetch = async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      if (method !== 'GET') return write(method, url, String(init?.body ?? ''));
+      if (url.includes('/repos/alice/project/labels')) return json(options.repoLabels ?? labels);
+      if (url.endsWith('/issues/31')) return issue();
+      return json({}, 404);
+    };
+    return { fetchImpl, writes };
+  }
+
+  test('records a reason as its label before closing, and reads both back', async () => {
+    const { fetchImpl, writes } = harness({});
+    const response = await handleForgejoOperation(
+      { operationId: 'close-1', op: 'workitem.close', ref, reason: 'not_planned' },
+      { token: 'tok', fetch: fetchImpl }
+    );
+    expect(writes.map(write => write.method)).toEqual(['POST', 'PATCH']);
+    expect(JSON.parse(writes[0].body)).toEqual({ labels: [8] });
+    expect(JSON.parse(writes[1].body)).toEqual({ state: 'closed' });
+    expect(response).toMatchObject({
+      ok: true,
+      result: {
+        op: 'workitem.close',
+        value: { changed: true, outcome: 'applied', reason: 'not_planned' },
+      },
+    });
+  });
+
+  test('closing as completed writes no reason label', async () => {
+    const { fetchImpl, writes } = harness({});
+    const response = await handleForgejoOperation(
+      { operationId: 'close-2', op: 'workitem.close', ref, reason: 'completed' },
+      { token: 'tok', fetch: fetchImpl }
+    );
+    expect(writes.map(write => write.method)).toEqual(['PATCH']);
+    expect(response).toMatchObject({
+      ok: true,
+      result: { op: 'workitem.close', value: { changed: true, reason: 'completed' } },
+    });
+  });
+
+  test('an issue already closed for the same reason is left alone', async () => {
+    const { fetchImpl, writes } = harness({
+      state: 'closed',
+      carried: ['bug', 'closed/duplicate'],
+    });
+    const response = await handleForgejoOperation(
+      { operationId: 'close-3', op: 'workitem.close', ref, reason: 'duplicate' },
+      { token: 'tok', fetch: fetchImpl }
+    );
+    expect(writes).toHaveLength(0);
+    expect(response).toMatchObject({
+      ok: true,
+      result: { op: 'workitem.close', value: { changed: false, reason: 'duplicate' } },
+    });
+  });
+
+  test('a close never rewrites an earlier reason', async () => {
+    const { fetchImpl, writes } = harness({
+      state: 'closed',
+      carried: ['bug', 'closed/not_planned'],
+    });
+    const response = await handleForgejoOperation(
+      { operationId: 'close-4', op: 'workitem.close', ref, reason: 'duplicate' },
+      { token: 'tok', fetch: fetchImpl }
+    );
+    expect(writes).toHaveLength(0);
+    expect(response).toMatchObject({
+      ok: false,
+      error: { kind: 'conflict' },
+      mutation: { op: 'workitem.close', outcome: 'refused' },
+    });
+  });
+
+  test('an open issue labelled for another reason is refused rather than mislabelled', async () => {
+    const { fetchImpl, writes } = harness({ carried: ['bug', 'closed/duplicate'] });
+    const response = await handleForgejoOperation(
+      { operationId: 'close-5', op: 'workitem.close', ref, reason: 'not_planned' },
+      { token: 'tok', fetch: fetchImpl }
+    );
+    expect(writes).toHaveLength(0);
+    expect(response).toMatchObject({ ok: false, error: { kind: 'conflict' } });
+  });
+
+  test('a reason label that does not exist is refused before anything is written', async () => {
+    const { fetchImpl, writes } = harness({ repoLabels: [] });
+    const response = await handleForgejoOperation(
+      { operationId: 'close-6', op: 'workitem.close', ref, reason: 'duplicate' },
+      { token: 'tok', fetch: fetchImpl }
+    );
+    expect(writes).toHaveLength(0);
+    expect(response).toMatchObject({
+      ok: false,
+      error: { kind: 'not_found' },
+      mutation: { op: 'workitem.close', outcome: 'refused' },
+    });
+  });
+
+  test('a refused close that already wrote the label is not a clean refusal', async () => {
+    const { fetchImpl } = harness({ closeStatus: 422 });
+    const response = await handleForgejoOperation(
+      { operationId: 'close-7', op: 'workitem.close', ref, reason: 'not_planned' },
+      { token: 'tok', fetch: fetchImpl }
+    );
+    expect(response).toMatchObject({
+      ok: false,
+      error: { kind: 'invalid_response' },
+      mutation: {
+        op: 'workitem.close',
+        outcome: 'verification_failed',
+        leaveBehind: 'issue 31 carries closed/not_planned and is still open',
+      },
+    });
+  });
+
+  test('a close whose read-back disagrees is unverified, not applied', async () => {
+    // The close is acknowledged but the issue still reads as open: the write may or may not
+    // have landed, and claiming it did would hide a lost close.
+    const fetchImpl: Fetch = async (input, init) => {
+      const url = String(input);
+      if (url.includes('/repos/alice/project/labels')) return json(labels);
+      if (init?.method === 'POST' && url.endsWith('/issues/31/labels')) return json([]);
+      if (init?.method === 'PATCH' && url.endsWith('/issues/31'))
+        return json(sampleIssue({ state: 'closed' }));
+      if (url.endsWith('/issues/31')) return json(sampleIssue());
+      return json({}, 404);
+    };
+    const response = await handleForgejoOperation(
+      { operationId: 'close-8', op: 'workitem.close', ref, reason: 'completed' },
+      { token: 'tok', fetch: fetchImpl }
+    );
+    expect(response).toMatchObject({
+      ok: false,
+      mutation: {
+        op: 'workitem.close',
+        outcome: 'verification_failed',
+        leaveBehind: 'issue 31 may be closed',
+      },
+    });
+  });
+});
