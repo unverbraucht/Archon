@@ -477,3 +477,130 @@ describe('files, reviews, threads, and attachments', () => {
     });
   });
 });
+
+describe('pr.thread.reply', () => {
+  function comment(overrides: Record<string, unknown>) {
+    return {
+      id: 900,
+      html_url: 'https://codeberg.org/alice/project/pulls/7#issuecomment-900',
+      body: 'first',
+      path: 'src/app.ts',
+      position: 2,
+      original_position: 0,
+      pull_request_review_id: 801,
+      resolver: null,
+      created_at: '2026-11-22T01:00:00Z',
+      user: { id: 1, login: 'archon' },
+      ...overrides,
+    };
+  }
+
+  /**
+   * Two reviews commented on the same line: 801 older, 802 newer. A reply must join 802, the
+   * review of the newest comment, and still read back into the thread whose id is 900.
+   */
+  function harness(options: { reply?: Record<string, unknown>; missing?: boolean } = {}) {
+    const threads = new Map<string, Record<string, unknown>[]>([
+      ['801', [comment({})]],
+      [
+        '802',
+        [comment({ id: 950, created_at: '2026-11-22T02:00:00Z', pull_request_review_id: 802 })],
+      ],
+    ]);
+    const posted: { url: string; body: unknown }[] = [];
+    const fetchImpl: Fetch = async (input, init) => {
+      const url = String(input);
+      if (init?.method === 'POST' && url.includes('/reviews/802/comments')) {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        posted.push({ url, body });
+        const reply = comment({
+          id: 990,
+          body: body.body,
+          pull_request_review_id: 802,
+          created_at: '2026-11-22T03:00:00Z',
+          ...options.reply,
+        });
+        threads.get('802')?.push(reply);
+        return json(reply, 201);
+      }
+      if (url.includes('/reviews/801/comments')) return json(threads.get('801') ?? []);
+      if (url.includes('/reviews/802/comments')) return json(threads.get('802') ?? []);
+      if (url.includes('/pulls/7/reviews'))
+        return json(
+          options.missing === true
+            ? []
+            : [
+                { id: 801, state: 'COMMENT', comments_count: 1 },
+                { id: 802, state: 'COMMENT', comments_count: 1 },
+              ]
+        );
+      return json({}, 404);
+    };
+    return { fetchImpl, posted };
+  }
+
+  test('a reply joins the review of the thread newest comment, on the thread line', async () => {
+    const { fetchImpl, posted } = harness();
+    const response = await handleForgejoOperation(
+      {
+        operationId: 'tr-1',
+        op: 'pr.thread.reply',
+        ref,
+        thread: '900',
+        body: 'Fixed in the next push',
+      },
+      { token: 'tok', fetch: fetchImpl }
+    );
+    expect(posted).toHaveLength(1);
+    expect(posted[0].url).toContain('/pulls/7/reviews/802/comments');
+    expect(posted[0].body).toEqual({
+      body: 'Fixed in the next push',
+      path: 'src/app.ts',
+      new_position: 2,
+      old_position: 0,
+      extra_lines_count: 0,
+    });
+    expect(response).toMatchObject({
+      ok: true,
+      result: {
+        op: 'pr.thread.reply',
+        value: {
+          changed: true,
+          outcome: 'applied',
+          thread: '900',
+          comment: { id: '990', bodyDigest: expect.any(String) as string },
+        },
+      },
+    });
+  });
+
+  test('a thread the pull request does not have is refused before anything is written', async () => {
+    const { fetchImpl, posted } = harness({ missing: true });
+    const response = await handleForgejoOperation(
+      { operationId: 'tr-2', op: 'pr.thread.reply', ref, thread: '900', body: 'hello' },
+      { token: 'tok', fetch: fetchImpl }
+    );
+    expect(posted).toHaveLength(0);
+    expect(response).toMatchObject({
+      ok: false,
+      error: { kind: 'not_found' },
+      mutation: { op: 'pr.thread.reply', outcome: 'refused' },
+    });
+  });
+
+  test('a reply Forgejo stored on another line is unverified, not applied', async () => {
+    const { fetchImpl } = harness({ reply: { position: 9 } });
+    const response = await handleForgejoOperation(
+      { operationId: 'tr-3', op: 'pr.thread.reply', ref, thread: '900', body: 'hello' },
+      { token: 'tok', fetch: fetchImpl }
+    );
+    expect(response).toMatchObject({
+      ok: false,
+      mutation: {
+        op: 'pr.thread.reply',
+        outcome: 'verification_failed',
+        leaveBehind: 'comment 990 exists on pull request 7',
+      },
+    });
+  });
+});

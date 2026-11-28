@@ -36,11 +36,30 @@ Copy `packages/forge-forgejo/dist/archon-forge-forgejo` into `~/.archon/plugins/
 ## Capabilities
 
 - `resolve`, `resolve:subject` (`/issues/<n>`, `/pulls/<n>`)
-- `pr.view`, `pr.view:any-state`, `pr.create`, `pr.edit-body`, `pr.ready`, `pr.draft`, `pr.merge` (enforces `head` via `head_commit_id`), `pr.merge-state`, `pr.files`, `pr.reviews`, `pr.threads`, `pr.review.submit`
-- `workitem.view`, `workitem.create`, `workitem.edit-body`, `workitem.list`, `workitem.search`, `workitem.comments`, `workitem.comment.upsert`, `workitem.labels.set`, `workitem.label.add`, `workitem.label.remove`
+- `pr.view`, `pr.view:any-state`, `pr.create`, `pr.edit-body`, `pr.ready`, `pr.draft`, `pr.merge` (enforces `head` via `head_commit_id`), `pr.merge-state`, `pr.files`, `pr.reviews`, `pr.threads`, `pr.thread.reply`, `pr.review.submit`
+- `workitem.view`, `workitem.create`, `workitem.edit-body`, `workitem.close`, `workitem.list`, `workitem.search`, `workitem.comments`, `workitem.comment.upsert`, `workitem.labels.set`, `workitem.label.add`, `workitem.label.remove`
 - `comment.upsert`
 - `repo.labels.list`, `repo.label.ensure`, `repo.file`
 - `checks.state`, `checks.commit`, `checks.logs`, `checks.rerun` (supports both Forgejo Actions and Gitea Actions schemas, plus external commit statuses)
 - `attachment.put`
 
-`workitem.close`, `pr.thread.reply`, and `pr.thread.resolve` are intentionally omitted because Forgejo/Gitea's REST API does not expose issue close reasons or review-thread reply/resolve endpoints.
+`pr.thread.resolve` is intentionally omitted because Forgejo/Gitea's REST API has no way to resolve a
+review conversation; only its web pages do.
+
+Forgejo differs from GitHub in ways a caller can see:
+
+- `workitem.close` records the reason with a label, because Forgejo stores none: `not_planned` is
+  `closed/not_planned` and `duplicate` is `closed/duplicate`, and an issue carrying neither reads as
+  `completed`, as one closed by hand does. Create both labels with `repo.label.ensure` first; a close
+  whose label is missing is refused rather than recorded as something the labels do not say. The label
+  goes on before the close, so a retry after an interrupted close only closes. A close never rewrites
+  an earlier reason: closing an issue already closed as another reason is a `conflict`, and so is
+  closing an open issue that still carries another reason's label.
+- `pr.thread.reply` answers the review of the thread's newest comment. A thread here is the comments
+  on one line of one file, which can span reviews, so the reply joins the newest one to stay beside
+  the conversation as a reader sees it.
+- `pr.merge-state` reports `clean` or `unknown`, never `conflict`. Forgejo reports a pull request as
+  not mergeable while it is still computing the merge, and for a draft or a closed one too, so only
+  `true` justifies `clean`. Only `POST /merge` can say a pull request conflicts — that is a 405 from
+  `pr.merge` — and a read should not spend it. `unknown` is the state a merge queue re-reads instead
+  of the state that sends a lane to rebase.

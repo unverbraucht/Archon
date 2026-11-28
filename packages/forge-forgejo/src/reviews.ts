@@ -61,6 +61,8 @@ const reviewCommentSchema = z.object({
   pull_request_review_id: z.number().int().nullable().optional(),
   resolver: userSchema.optional(),
   created_at: z.string().nullable().optional(),
+  // Lines this comment covers beyond its first, as part of the line the thread sits on.
+  extra_lines_count: z.number().int().nonnegative().default(0),
 });
 type ReviewComment = z.infer<typeof reviewCommentSchema>;
 
@@ -214,8 +216,24 @@ function commentLine(comment: ReviewComment): number | null {
   return null;
 }
 
+/**
+ * What makes two comments one conversation. Forgejo routes a reply to a line by exactly this
+ * quadruple, so it is also what a reply must carry to land in the thread it answers.
+ */
 function commentThreadKey(comment: ReviewComment): string {
-  return JSON.stringify([comment.path, comment.position ?? 0, comment.original_position ?? 0]);
+  return JSON.stringify([
+    comment.path,
+    comment.position ?? 0,
+    comment.original_position ?? 0,
+    comment.extra_lines_count,
+  ]);
+}
+
+/** A thread's comments, oldest first: Forgejo lists a review's comments in no fixed order. */
+function oldestFirst(left: ReviewComment, right: ReviewComment): number {
+  const leftTime = left.created_at ? Date.parse(left.created_at) : 0;
+  const rightTime = right.created_at ? Date.parse(right.created_at) : 0;
+  return leftTime - rightTime || Number(left.id) - Number(right.id);
 }
 
 function buildThread(
@@ -223,11 +241,7 @@ function buildThread(
   headSha: string,
   comments: readonly ReviewComment[]
 ): z.infer<typeof reviewThreadSchema> {
-  const sorted = [...comments].sort((left, right) => {
-    const leftTime = left.created_at ? Date.parse(left.created_at) : 0;
-    const rightTime = right.created_at ? Date.parse(right.created_at) : 0;
-    return leftTime - rightTime || Number(left.id) - Number(right.id);
-  });
+  const sorted = [...comments].sort(oldestFirst);
   const opening = sorted[0];
   const openingCommit =
     normalizeCommit(opening.original_commit_id) ?? normalizeCommit(opening.commit_id);
@@ -254,17 +268,17 @@ function buildThread(
   };
 }
 
-export async function handleForgejoPrThreads(
-  request: Extract<ForgeRequest, { op: 'pr.threads' }>,
+/**
+ * Every review thread's comments, grouped by the line they sit on and oldest first within each
+ * group, so `group[0]` is the opening comment whose id names the thread.
+ */
+async function readThreadGroups(
   fetchImpl: Fetch,
-  token: string
-): Promise<ForgeResponse> {
-  const [pull, allReviews] = await Promise.all([
-    readPull(fetchImpl, token, request.ref),
-    readReviews(fetchImpl, token, request.ref),
-  ]);
-  const reviews = allReviews.filter(isSubmittedReview);
-  const comments = await readAllReviewComments(fetchImpl, token, request.ref, reviews);
+  token: string,
+  ref: PrRef
+): Promise<Map<string, ReviewComment[]>> {
+  const reviews = (await readReviews(fetchImpl, token, ref)).filter(isSubmittedReview);
+  const comments = await readAllReviewComments(fetchImpl, token, ref, reviews);
   const grouped = new Map<string, ReviewComment[]>();
   for (const comment of comments) {
     const key = commentThreadKey(comment);
@@ -272,6 +286,19 @@ export async function handleForgejoPrThreads(
     list.push(comment);
     grouped.set(key, list);
   }
+  for (const list of grouped.values()) list.sort(oldestFirst);
+  return grouped;
+}
+
+export async function handleForgejoPrThreads(
+  request: Extract<ForgeRequest, { op: 'pr.threads' }>,
+  fetchImpl: Fetch,
+  token: string
+): Promise<ForgeResponse> {
+  const [pull, grouped] = await Promise.all([
+    readPull(fetchImpl, token, request.ref),
+    readThreadGroups(fetchImpl, token, request.ref),
+  ]);
   const threads = [...grouped.values()].map(group =>
     buildThread(request.ref, pull.head.sha, group)
   );
@@ -280,6 +307,95 @@ export async function handleForgejoPrThreads(
     ok: true,
     result: { op: request.op, value: { ref: request.ref, threads } },
   };
+}
+
+type ReplyRequest = Extract<ForgeMutationRequest, { op: 'pr.thread.reply' }>;
+
+/**
+ * The review a reply joins: the one of the thread's newest comment.
+ *
+ * Forgejo's reply endpoint addresses a review, and a thread here may span reviews — two reviews
+ * commenting on one line are one conversation to a reader. Joining the newest keeps the reply
+ * beside the comments it answers, and the group the read-back checks is the same one either way.
+ */
+function replyReview(comments: readonly ReviewComment[]): number | null {
+  const newest = [...comments].sort(oldestFirst).at(-1);
+  return newest?.pull_request_review_id ?? null;
+}
+
+/** Answer one review thread: a comment added to the review the thread's newest comment belongs to. */
+export async function replyOnThread(
+  request: ReplyRequest,
+  fetchImpl: Fetch,
+  token: string,
+  submit: Submit
+): Promise<ForgeResponse> {
+  const grouped = await readThreadGroups(fetchImpl, token, request.ref);
+  const key = [...grouped.keys()].find(
+    candidate => String(grouped.get(candidate)?.[0]?.id) === request.thread
+  );
+  const comments = key === undefined ? undefined : grouped.get(key);
+  const opening = comments?.[0];
+  const review = comments === undefined ? null : replyReview(comments);
+  if (key === undefined || opening === undefined) {
+    return refused(request, {
+      kind: 'not_found',
+      message: `Pull request ${String(request.ref.number)} has no review thread ${request.thread}`,
+    });
+  }
+  if (review === null) {
+    return refused(request, {
+      kind: 'conflict',
+      message: `Review thread ${request.thread} belongs to no review Forgejo can be answered on`,
+    });
+  }
+  const url = `${pullUrl(request.ref)}/reviews/${String(review)}/comments`;
+  submit('submitted');
+  const raw = await forgejoRequest(
+    fetchImpl,
+    token,
+    url,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        body: request.body,
+        path: opening.path,
+        new_position: opening.position,
+        old_position: opening.original_position,
+        extra_lines_count: opening.extra_lines_count,
+      }),
+    },
+    () => {
+      submit('acknowledged');
+    }
+  );
+  const written = reviewCommentSchema.safeParse(raw);
+  if (!written.success) {
+    return unverified(
+      request,
+      'Reply response was malformed',
+      'a reply may have been written to the pull request'
+    );
+  }
+  const comment = {
+    ref: request.ref,
+    id: String(written.data.id),
+    url: itemWebUrl(written.data.html_url, request.ref, written.data.pull_request_url),
+    bodyDigest: contentDigest(written.data.body ?? ''),
+  };
+  const leaveBehind = `comment ${String(written.data.id)} exists on pull request ${String(request.ref.number)}`;
+  let after: Map<string, ReviewComment[]>;
+  try {
+    after = await readThreadGroups(fetchImpl, token, request.ref);
+  } catch {
+    return unverified(request, 'Reply could not be read back', leaveBehind, { comment });
+  }
+  const joined = after.get(key)?.some(comment => comment.id === written.data.id) ?? false;
+  const answers =
+    (written.data.body ?? '') === request.body && commentThreadKey(written.data) === key;
+  return joined && answers
+    ? applied(request, { changed: true, thread: request.thread, comment })
+    : unverified(request, 'Reply read-back did not match the thread', leaveBehind, { comment });
 }
 
 /** The new-side lines a unified diff shows, added or context, which Forgejo accepts a comment on. */
