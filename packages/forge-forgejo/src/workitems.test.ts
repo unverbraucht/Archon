@@ -197,6 +197,47 @@ describe('work items, labels, search, and comments', () => {
     });
   });
 
+  // Measured 2026-11-29 on `nas.kevin-read.com:3864` (Forgejo 1.22): every issue without an
+  // assignee answers `"assignees": null` — a nil Go slice, not `[]` — so declaring the field made
+  // `workitem.view` fail with "expected array, received null" for most of the board, which took
+  // `tools/board.py` and the picker with it. `labels` comes back `[]` there; `null` is tolerated
+  // for an instance that serializes either field as a nil slice.
+  test('workitem.view reads a null assignee list as empty, the way Forgejo answers it', async () => {
+    const fetchImpl: Fetch = async () => json(sampleIssue({ labels: null, assignees: null }));
+    const response = await handleForgejoOperation(
+      { operationId: 'wv-null', op: 'workitem.view', ref },
+      { token: 'tok', fetch: fetchImpl }
+    );
+    expect(response).toMatchObject({
+      ok: true,
+      result: { op: 'workitem.view', value: { kind: 'issue', labels: [], title: 'Bug report' } },
+    });
+  });
+
+  // The preprocess must not flatten a real list: a removal reads the assignees it is about.
+  test('a real assignee list survives the null tolerance, so a removal acts on it', async () => {
+    let removed = false;
+    const fetchImpl: Fetch = async (input, init) => {
+      const url = String(input);
+      if (init?.method === 'DELETE' && url.endsWith('/issues/31/assignees')) {
+        removed = true;
+        return new Response(null, { status: 204 });
+      }
+      return json(
+        sampleIssue({
+          assignees: removed ? [] : [{ id: 12, login: 'archon-bot' }],
+        })
+      );
+    };
+    const response = await handleForgejoOperation(
+      { operationId: 'rm', op: 'workitem.assignee.remove', ref, login: 'archon-bot' },
+      { token: 'tok', fetch: fetchImpl }
+    );
+    if (!response.ok) throw new Error(JSON.stringify(response.error));
+    expect(removed).toBe(true);
+    expect(response.result).toMatchObject({ value: { changed: true, assignees: [] } });
+  });
+
   test('workitem.create creates once and recovers an existing marked issue idempotently', async () => {
     const marker = '<!-- archon-discovery abc -->';
     const body = `${marker}\nFound a defect`;
