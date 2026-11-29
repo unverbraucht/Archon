@@ -37,7 +37,7 @@ export async function handleForgejoActorSelf(
   token: string
 ): Promise<ForgeResponse> {
   const { root } = location(request.repo);
-  const user = userSchema.parse(await forgejoRequest(fetchImpl, token, `${root}/api/v1/user`));
+  const user = userSchema.parse(await forgejoRequest(fetchImpl, token, `${root}/user`));
   if (!user?.login) {
     throw new ForgejoError(
       {
