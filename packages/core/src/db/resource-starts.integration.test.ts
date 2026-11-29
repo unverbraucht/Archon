@@ -725,6 +725,59 @@ describe('durable resource starts', () => {
     });
   });
 
+  test('a stored intent carrying a key this line does not declare still reads', async () => {
+    // The `intent` column is history: a receipt outlives the binary that admitted it. A line
+    // that had dropped a field failed every receipt an earlier one wrote (2026-11-29), so an
+    // unknown key is dropped and logged, while the fields the schema declares stay checked.
+    const receiptId = 'bcbcbcbc-bcbc-4cbc-8cbc-bcbcbcbcbcbc';
+    await acceptStartReceipt({
+      receipt: {
+        id: receiptId,
+        sourceInstanceId: 'timer:history',
+        deliveryId: null,
+        contentDigest: 'local',
+        receivedAt: new Date().toISOString(),
+        occurredAt: null,
+        sourceActor: null,
+      },
+      outcome: 'matched',
+      bindings: [
+        {
+          bindingId: 'binding',
+          bindingRevision: '1',
+          hostId: 'host',
+          runAsUserId: '22222222-2222-4222-8222-222222222222',
+          resource: 'repo:history',
+          capacity: 1,
+          overlap: 'queue',
+          launch: {
+            cwd: '/tmp/test',
+            workflowName: 'test',
+            inputs: {},
+            isolation: { kind: 'default' },
+          },
+        },
+      ],
+    });
+    const writeStored = (set: string): void => {
+      const raw = new Database(join(root, 'archon.db'), { readwrite: true });
+      try {
+        raw.run(
+          `UPDATE remote_agent_start_receipt_bindings SET intent = json_set(intent, ${set}) WHERE receipt_id = ?`,
+          [receiptId]
+        );
+      } finally {
+        raw.close();
+      }
+    };
+
+    writeStored("'$.message', 'issue #23'");
+    expect((await getStartReceipt(receiptId))?.bindings[0]?.intent?.bindingId).toBe('binding');
+
+    writeStored("'$.hostId', 42");
+    await expect(getStartReceipt(receiptId)).rejects.toThrow();
+  });
+
   test('preparation completion and admission share one commit', async () => {
     const receiptId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
     const runId = 'ffffffff-ffff-4fff-8fff-ffffffffffff';

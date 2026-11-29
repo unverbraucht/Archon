@@ -37,12 +37,11 @@ import {
   sourceReceiptInputSchema,
   preparedWorkflowLaunchSchema,
   resourceStartBindingIntentSchema,
-  checkoutHandoffSchema,
   forgeRefusalSchema,
   type ForgeRefusal,
 } from '@archon/workflows/schemas/resource-start';
 import { countStartLimits, storedLimitFields, type StartLimitColumns } from './start-limits';
-import { startOverridesSchema } from '@archon/workflows/schemas/start-overrides';
+import { parseStoredJson, readStoredIntent } from './stored-intent';
 export { readItemStartLimits } from './start-limits';
 import { workflowRunStatusSchema } from '@archon/workflows/schemas/workflow-run';
 import { getDatabase, getDialect } from './connection';
@@ -308,63 +307,6 @@ export async function hasStartReceiptForDelivery(
     [sourceInstanceId, deliveryId]
   );
   return found.rows.length > 0;
-}
-
-export function parseStoredJson(value: unknown): unknown {
-  return typeof value === 'string' ? JSON.parse(value) : value;
-}
-
-/**
- * Reverses `storableIntent` in `./start-receipt-writes`.
- *
- * The row is the argument rather than one parameter per column: the intent and the fields kept
- * beside it are paired by construction, so a reader that gained a column could not be called
- * with the arguments in a different order.
- */
-function readStoredIntent(row: Record<string, unknown>): ResourceStartBindingIntent {
-  const parsed = {
-    ...resourceStartBindingIntentSchema.parse(parseStoredJson(row.intent)),
-    ...storedLimitFields(row.start_limit, row.grants_limit),
-  };
-  const stored = withEventInputs(
-    typeof row.item_key === 'string' ? { ...parsed, itemKey: row.item_key } : parsed,
-    row.event_input_names
-  );
-  const withOverrides =
-    row.start_overrides == null
-      ? stored
-      : {
-          ...stored,
-          startOverrides: startOverridesSchema.parse(parseStoredJson(row.start_overrides)),
-        };
-  // A malformed field beside the intent throws like a malformed intent: read as absent, the
-  // start would run on a config the operator did not choose, or with no commit pin.
-  return row.checkout_from == null
-    ? withOverrides
-    : {
-        ...withOverrides,
-        checkoutFrom: checkoutHandoffSchema.parse(parseStoredJson(row.checkout_from)),
-      };
-}
-
-function withEventInputs(
-  stored: ResourceStartBindingIntent,
-  eventInputNames: unknown
-): ResourceStartBindingIntent {
-  if (eventInputNames == null) return stored;
-  const names = new Set(z.array(z.string()).parse(parseStoredJson(eventInputNames)));
-  for (const name of names)
-    if (!Object.hasOwn(stored.launch.inputs, name))
-      throw new Error(`Stored binding intent lacks its event input '${name}'`);
-  const entries = Object.entries(stored.launch.inputs);
-  return {
-    ...stored,
-    launch: {
-      ...stored.launch,
-      inputs: Object.fromEntries(entries.filter(([name]) => !names.has(name))),
-    },
-    eventInputs: Object.fromEntries(entries.filter(([name]) => names.has(name))),
-  };
 }
 
 function readForgeRefusal(stored: unknown): ForgeRefusal | null {
