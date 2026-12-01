@@ -182,7 +182,9 @@ export async function runStreamPass(
       },
       () =>
         !state.awaitingSettlement &&
-        (providerEvents.hasOpenTools() ||
+        // With `workflows.quietToolTimeoutMs`, an open tool quiet that long stops counting:
+        // a call that never returns would otherwise hold the node forever.
+        (providerEvents.hasOpenTools(pc.ctx.config.workflows?.quietToolTimeoutMs) ||
           (pc.capabilities.backgroundWork === 'reported' &&
             providerEvents.liveSubtaskIds().length > 0)),
       shouldStopStream

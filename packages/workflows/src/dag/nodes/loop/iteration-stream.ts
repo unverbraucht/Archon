@@ -573,7 +573,9 @@ async function consumeIterationStream(
       },
       () =>
         !attempt.awaitingSettlement &&
-        (providerEvents.hasOpenTools() ||
+        // With `workflows.quietToolTimeoutMs`, an open tool quiet that long stops counting:
+        // a call that never returns would otherwise hold the node forever.
+        (providerEvents.hasOpenTools(run.ctx.config.workflows?.quietToolTimeoutMs) ||
           (capabilities.backgroundWork === 'reported' &&
             providerEvents.liveSubtaskIds().length > 0)),
       shouldStopStream

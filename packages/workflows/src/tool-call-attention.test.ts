@@ -295,6 +295,17 @@ describe('tool call attention', () => {
     expect(h.snapshots).toHaveLength(1);
   });
 
+  test('an open tool quiet past the limit no longer counts as live work', async () => {
+    const h = harness(0);
+    await h.tracker.observe(start);
+    h.advance(999);
+    expect(h.tracker.hasOpenTools(1000)).toBe(true);
+    h.advance(1);
+    expect(h.tracker.hasOpenTools(1000)).toBe(false);
+    // Without a limit the call is still open: attention and stall reporting keep seeing it.
+    expect(h.tracker.hasOpenTools()).toBe(true);
+  });
+
   test('disable affects publication only; a fresh stream owns reused provider ids', async () => {
     const h = harness(0);
     expect(h.tracker.hasOpenTools()).toBe(false);

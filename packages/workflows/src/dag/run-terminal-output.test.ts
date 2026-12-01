@@ -500,6 +500,67 @@ describe('executeDagWorkflow -- terminal node output selection', () => {
   });
 
   it.each(['agent', 'loop'] as const)(
+    'a %s tool open past workflows.quietToolTimeoutMs is cut by the idle timeout',
+    async kind => {
+      const store = createMockStore();
+      const workflowRun = makeWorkflowRun(`hung-tool-${kind}`);
+      let signal: AbortSignal | undefined;
+      mockSendQueryDag.mockImplementationOnce(async function* (_prompt, _cwd, _session, options) {
+        signal = options?.abortSignal;
+        yield { type: 'tool_call', toolCallId: 'hung', name: 'Bash', title: 'cat fifo' };
+        // A call that never returns: only the abort ends it.
+        await new Promise<void>(resolve => {
+          if (signal?.aborted) resolve();
+          signal?.addEventListener('abort', () => resolve());
+        });
+      });
+      const config = {
+        ...minimalConfig,
+        workflows: { autoResumeOnQuotaReset: false, quietToolTimeoutMs: 30 },
+      };
+      const node =
+        kind === 'agent'
+          ? {
+              id: 'implement',
+              kind: 'agent' as const,
+              source: { kind: 'command' as const, name: 'my-cmd' },
+              idle_timeout: 30,
+              retry: { max_attempts: 0 },
+            }
+          : {
+              id: 'implement',
+              kind: 'loop' as const,
+              idle_timeout: 30,
+              loop: {
+                fresh_context: false,
+                prompt: 'Implement',
+                max_iterations: 1,
+                until: 'DONE',
+              },
+            };
+      await executeDagWorkflow(
+        dagOptions({
+          deps: createMockDeps(store),
+          config,
+          cwd: testDir,
+          workflow: { name: 'hung-tool', nodes: [node] },
+          workflowRun,
+        })
+      );
+      // The hung call was aborted and the run ended, instead of holding the node forever.
+      expect(signal?.aborted).toBe(true);
+      expect(store.failWorkflowRun).toHaveBeenCalled();
+      // A loop counts the cut iteration against max_iterations; an agent names the timeout.
+      if (kind === 'agent') {
+        const failed = store.createWorkflowEvent.mock.calls.find(
+          ([event]) => event.event_type === 'node_failed'
+        );
+        expect(JSON.stringify(failed?.[0].data)).toContain('timed out with no output');
+      }
+    }
+  );
+
+  it.each(['agent', 'loop'] as const)(
     'failed %s stream cleanup clears while its successor remains running',
     async kind => {
       const store = createMockStore();

@@ -89,7 +89,8 @@ export interface ProviderEventHandler {
   liveSubtaskIds(): string[];
   /** This pass's attention stall while its stalled calls are on the run row. */
   stall(): StreamStall | undefined;
-  hasOpenTools(): boolean;
+  /** Whether a tool call is open; with `quietLimitMs`, only one that progressed that recently. */
+  hasOpenTools(quietLimitMs?: number): boolean;
   refreshAttention(): Promise<void>;
   clearAttention(): Promise<void>;
 }
@@ -223,7 +224,7 @@ export function createProviderEventHandler(deps: ProviderEventHandlerDeps): Prov
         }
       }
     },
-    hasOpenTools: () => deps.toolAttention.hasOpenTools(),
+    hasOpenTools: (quietLimitMs?: number) => deps.toolAttention.hasOpenTools(quietLimitMs),
     stall: () => deps.toolAttention.stall(),
     refreshAttention: async (): Promise<void> => {
       await deps.toolAttention.refresh();

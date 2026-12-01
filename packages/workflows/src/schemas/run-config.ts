@@ -38,6 +38,14 @@ export const workflowRunContinuationConfigSchema = z
  */
 export const workflowInstallContinuationConfigSchema = workflowRunContinuationConfigSchema.extend({
   stallMessageLimit: z.number().int().nonnegative().max(10).optional(),
+  /**
+   * How long an open tool call may go without progress before it stops suspending the node's
+   * idle watchdog. Unset, an open tool keeps the node live for as long as it stays open, and a
+   * call that never returns (a blocked pipe, a FIFO open, a command waiting on a terminal)
+   * holds the run forever. Set, such a call is cut off by the node's `idle_timeout` once it has
+   * been quiet this long, so the worst case is this plus `idle_timeout`.
+   */
+  quietToolTimeoutMs: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
 });
 
 /** Sparse configuration values whose consumers still run after dispatch. */
