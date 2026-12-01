@@ -121,6 +121,8 @@ export interface AttentionWatchOptions {
   /** Exact label matches for `attention` and `resolved` lines; every one must hold. */
   labels?: Readonly<AttentionLabels>;
   pollIntervalMs?: number;
+  /** How long an idle stream waits before re-reading the items no run holds. */
+  idleSweepFloorMs?: number;
 }
 
 export interface AttentionWatch {

@@ -118,7 +118,7 @@ async function watch(
     line => {
       lines.push(attentionStreamLineSchema.parse(line));
     },
-    { scope: { kind: 'all' }, pollIntervalMs: 5, ...options }
+    { scope: { kind: 'all' }, pollIntervalMs: 5, idleSweepFloorMs: 0, ...options }
   );
   const next = async (
     match: (line: AttentionStreamLine) => boolean
@@ -1482,6 +1482,37 @@ describe('watchAttentionQueue', () => {
       expect(await stream.next(ofRun(runId, 'owner_lost'))).toMatchObject({
         observedStatus: 'running',
       });
+    } finally {
+      await stream.close();
+    }
+  });
+
+  test('an idle stream sweeps the items no run holds once, not once a tick', async () => {
+    // The sweep is six install-wide reads and the follower catches up every poll interval, which
+    // on SQLite is once a second per open console. Counting the reads is the only way to see it:
+    // the stream's lines are the same either way.
+    const store = await makeStore();
+    let sweeps = 0;
+    const stream = await watch(
+      store,
+      { bookmarkIntervalMs: 0, idleSweepFloorMs: 60_000 },
+      {
+        ...host,
+        itemsWithoutRun: async () => {
+          sweeps += 1;
+          return [];
+        },
+      }
+    );
+    try {
+      await stream.next(line => line.type === 'ready');
+      // The snapshot's own deliveries settle first; each one justifies the sweep that follows.
+      await Bun.sleep(100);
+      const settled = sweeps;
+      expect(settled).toBeGreaterThanOrEqual(1);
+      // Twenty more ticks at the 5 ms interval the harness uses, with nothing delivered.
+      await Bun.sleep(100);
+      expect(sweeps).toBe(settled);
     } finally {
       await stream.close();
     }

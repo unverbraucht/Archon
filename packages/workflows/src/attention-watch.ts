@@ -9,6 +9,7 @@
  * The watch reads only.
  */
 import { attentionDegradedBaseSchema, splitAttentionRead } from './schemas/attention-degraded';
+import { sweepFloor } from './attention-sweep';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { createLogger } from '@archon/paths';
@@ -326,6 +327,7 @@ export async function watchAttentionQueue(
   };
   const bookmarkIntervalMs = options.bookmarkIntervalMs ?? DEFAULT_BOOKMARK_INTERVAL_MS;
   const pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
+  const sweep = sweepFloor(options.idleSweepFloorMs);
 
   const start = options.after ?? (await store.getWorkflowEventHead());
   if (options.after !== undefined) await store.readWorkflowEventsAfter(options.after, { limit: 1 });
@@ -674,6 +676,7 @@ export async function watchAttentionQueue(
    */
   const reconcileItemsWithoutRun = async (): Promise<void> => {
     if (source.itemsWithoutRun === undefined) return;
+    if (!sweep.due()) return;
     const cursor = position();
     const read = splitAttentionRead(await source.itemsWithoutRun());
     const now = new Map(read.values.filter(inQuery).map(item => [item.ref, item]));
@@ -794,6 +797,7 @@ export async function watchAttentionQueue(
   };
 
   const handle = async (delivery: WorkflowRunDelivery): Promise<void> => {
+    sweep.delivered();
     const { cursor, event } = delivery;
     const runId = event.workflow_run_id;
     if (closed || isolated.has(runId)) return;
