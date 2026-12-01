@@ -176,8 +176,20 @@ export async function createWorkItem(
     });
   }
   const changed = matches.length === 0;
+  const wanted = request.labels ?? [];
   let number: number;
   if (changed) {
+    // The labels go in the create request itself. Set afterwards, one call each, the issue is
+    // visible without them in between and a create interrupted in that window leaves it
+    // unlabelled for good. Every name is checked first, so a name the repository lacks refuses
+    // before anything is written rather than after.
+    const labelIds = await labelIdsFor(fetchImpl, token, request.repo, wanted);
+    if (labelIds === null) {
+      return refused(request, {
+        kind: 'not_found',
+        message: `No such repository label: ${wanted.join(', ')}`,
+      });
+    }
     submit('submitted');
     const raw = await forgejoRequest(
       fetchImpl,
@@ -185,7 +197,11 @@ export async function createWorkItem(
       `${root}/repos/${path}/issues`,
       {
         method: 'POST',
-        body: JSON.stringify({ title: request.title, body: request.body }),
+        body: JSON.stringify({
+          title: request.title,
+          body: request.body,
+          ...(labelIds.length > 0 ? { labels: labelIds } : {}),
+        }),
       },
       () => {
         submit('acknowledged');
@@ -200,7 +216,10 @@ export async function createWorkItem(
   const matchesWritten =
     firstLine(after.body) === request.marker &&
     (!changed ||
-      (after.title === request.title && after.body === request.body && after.state === 'open'));
+      (after.title === request.title &&
+        after.body === request.body &&
+        after.state === 'open' &&
+        wanted.every(name => labelNames(after).includes(name))));
   if (!matchesWritten) {
     return changed
       ? unverified(
@@ -217,10 +236,30 @@ export async function createWorkItem(
   return applied(request, {
     changed,
     workitem,
+    labels: labelNames(after),
     markerDigest: contentDigest(firstLine(after.body)),
     titleDigest: contentDigest(after.title),
     bodyDigest: contentDigest(after.body ?? ''),
   });
+}
+
+/**
+ * The ids of the labels named in `wanted`, or null when the repository has no label by one of
+ * those names. Forgejo creates an issue with the ids it is given and ignores no name, so a
+ * missing one has to be refused here, before the write.
+ */
+async function labelIdsFor(
+  fetchImpl: Fetch,
+  token: string,
+  repo: RepoRef,
+  wanted: readonly string[]
+): Promise<number[] | null> {
+  if (wanted.length === 0) return [];
+  const byName = new Map(
+    (await repositoryLabels(fetchImpl, token, repo)).map(label => [label.name, label.id])
+  );
+  const ids = wanted.map(name => byName.get(name));
+  return ids.some(id => id === undefined) ? null : (ids as number[]);
 }
 
 async function repositoryLabels(fetchImpl: Fetch, token: string, repo: RepoRef): Promise<Label[]> {

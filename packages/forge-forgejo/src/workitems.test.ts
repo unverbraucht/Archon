@@ -279,6 +279,70 @@ describe('work items, labels, search, and comments', () => {
     });
   });
 
+  test('workitem.create sends its labels in the create request, never after it', async () => {
+    const marker = '<!-- archon-discovery labelled -->';
+    const body = `${marker}\nLabelled from birth`;
+    const repoLabels = [
+      { id: 1, name: 'engine', color: '000000' },
+      { id: 2, name: 'status/ready', color: '000000' },
+    ];
+    const posts: { labels?: number[] }[] = [];
+    const issues: ReturnType<typeof sampleIssue>[] = [];
+    const fetchImpl: Fetch = async (input, init) => {
+      const url = String(input);
+      if (init?.method === 'POST' && url.endsWith('/issues')) {
+        const sent = JSON.parse(String(init.body)) as { labels?: number[] };
+        posts.push(sent);
+        const created = sampleIssue({
+          number: 41,
+          title: 'Labelled',
+          body,
+          labels: repoLabels.filter(label => (sent.labels ?? []).includes(label.id)),
+        });
+        issues.push(created);
+        return json(created, 201);
+      }
+      if (init?.method === 'POST') return json({}, 500);
+      if (url.includes('/repos/alice/project/labels')) return json(repoLabels);
+      if (url.includes('/issues/41')) return json(issues[0]);
+      if (url.includes('/issues?')) return json(issues);
+      return json({}, 404);
+    };
+
+    const created = await handleForgejoOperation(
+      {
+        operationId: 'wcl-1',
+        op: 'workitem.create',
+        repo,
+        title: 'Labelled',
+        body,
+        marker,
+        labels: ['engine', 'status/ready'],
+      },
+      { token: 'tok', fetch: fetchImpl }
+    );
+    expect(created).toMatchObject({
+      ok: true,
+      result: { value: { changed: true, labels: ['engine', 'status/ready'] } },
+    });
+    expect(posts).toEqual([{ title: 'Labelled', body, labels: [1, 2] }]);
+
+    const unknown = await handleForgejoOperation(
+      {
+        operationId: 'wcl-2',
+        op: 'workitem.create',
+        repo,
+        title: 'Other',
+        body: '<!-- other -->\nx',
+        marker: '<!-- other -->',
+        labels: ['engine', 'no-such-label'],
+      },
+      { token: 'tok', fetch: fetchImpl }
+    );
+    expect(unknown).toMatchObject({ ok: false, error: { kind: 'not_found' } });
+    expect(posts).toHaveLength(1);
+  });
+
   test('workitem.edit-body edits an issue and refuses a pull request', async () => {
     let body = 'Before';
     const fetchImpl: Fetch = async (_input, init) => {
