@@ -330,6 +330,62 @@ function matchesHeadSelector(
   return pull.head.repo.full_name.toLowerCase() === selector.headRepo.path.toLowerCase();
 }
 
+/**
+ * `pr.head`: the revision a pull request's head names, and the forge's own ref that
+ * revision answers at, so a caller can pin a merge or a re-run to what it reviewed.
+ */
+export async function handleForgejoPrHead(
+  request: Extract<ForgeRequest, { op: 'pr.head' }>,
+  fetchImpl: Fetch,
+  token: string
+): Promise<ForgeResponse> {
+  const pull = await readPull(fetchImpl, token, request.ref);
+  return {
+    operationId: request.operationId,
+    ok: true,
+    result: {
+      op: 'pr.head',
+      value: { pr: request.ref, revision: pull.head.sha, ref: pull.head.ref },
+    },
+  };
+}
+
+/**
+ * `pr.close`: patch the pull request's state to closed and verify the read-back, so a
+ * lost answer stays `unknown` instead of claiming a change.
+ */
+export async function closePullRequest(
+  request: Extract<ForgeMutationRequest, { op: 'pr.close' }>,
+  fetchImpl: Fetch,
+  token: string,
+  submit: Submit
+): Promise<ForgeResponse> {
+  const before = await readPull(fetchImpl, token, request.ref);
+  if (before.state === 'closed') {
+    return applied(request, { changed: false, pr: prRecord(request.ref.repo, before) });
+  }
+  const { root, path } = location(request.ref.repo);
+  submit('submitted');
+  await forgejoRequest(
+    fetchImpl,
+    token,
+    `${root}/repos/${path}/pulls/${String(request.ref.number)}`,
+    { method: 'PATCH', body: JSON.stringify({ state: 'closed' }) },
+    () => {
+      submit('acknowledged');
+    }
+  );
+  const after = await readPull(fetchImpl, token, request.ref);
+  if (after.state !== 'closed') {
+    return unverified(
+      request,
+      'Pull request read-back did not answer closed',
+      'the pull request may not be closed'
+    );
+  }
+  return applied(request, { changed: true, pr: prRecord(request.ref.repo, after) });
+}
+
 export async function handleForgejoPrView(
   request: Extract<ForgeRequest, { op: 'pr.view' }>,
   fetchImpl: Fetch,

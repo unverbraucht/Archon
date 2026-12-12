@@ -22,7 +22,13 @@ import { handleForgejoWorkItemComments } from './comments';
 import { handleForgejoPrFiles, handleForgejoRepoFile } from './files';
 import { handleForgejoMutation } from './lifecycle';
 import { handleForgejoPrMergeState } from './merge-state';
-import { handleForgejoPrView } from './pull-requests';
+import { handleForgejoPrHead, handleForgejoPrView } from './pull-requests';
+import {
+  handleForgejoActorSelf,
+  handleForgejoWorkItemLabelAdded,
+  handleForgejoWorkItemOpened,
+} from './events';
+import { handleForgejoRepoOverview } from './repo-overview';
 import { handleForgejoPrReviews, handleForgejoPrThreads } from './reviews';
 import { handleForgejoWorkItemSearch } from './search';
 import {
@@ -55,11 +61,16 @@ export const forgejoPluginMetadata = {
     'workitem.edit-body',
     'workitem.list',
     'workitem.search',
+    'workitem.opened',
+    'workitem.label.added',
     'repo.labels.list',
     'repo.label.ensure',
     'repo.file',
     'pr.view',
     PR_VIEW_ANY_STATE,
+    'pr.head',
+    'repo.overview',
+    'actor.self',
     'pr.create',
     'pr.edit-body',
     'pr.ready',
@@ -112,6 +123,11 @@ const readHandlers: { [Op in ReadOp]: ReadHandler<Op> } = {
   'workitem.search': handleForgejoWorkItemSearch,
   'workitem.comments': handleForgejoWorkItemComments,
   'repo.labels.list': handleForgejoRepoLabelsList,
+  'workitem.opened': handleForgejoWorkItemOpened,
+  'workitem.label.added': handleForgejoWorkItemLabelAdded,
+  'pr.head': handleForgejoPrHead,
+  'repo.overview': handleForgejoRepoOverview,
+  'actor.self': handleForgejoActorSelf,
   'pr.view': handleForgejoPrView,
   'pr.reviews': handleForgejoPrReviews,
   'pr.threads': handleForgejoPrThreads,

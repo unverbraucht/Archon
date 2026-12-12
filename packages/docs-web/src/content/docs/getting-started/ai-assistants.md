@@ -1,7 +1,6 @@
 ---
 title: AI Assistants
-description: Install, authenticate and configure Claude Code, Codex and Pi for Archon.
-description: Install, authenticate and configure Claude Code, Codex, Pi, Antigravity, OpenCode and GitHub Copilot for Archon.
+description: Install, authenticate and configure Claude Code, Codex, Pi and Antigravity for Archon.
 category: getting-started
 area: clients
 audience: [user]
@@ -22,7 +21,7 @@ Release binaries (quick install, Homebrew) ship without Claude, Codex, Pi and An
 archon provider add claude codex pi agy   # any subset
 ```
 
-`archon setup` asks which to add and then sets up their authentication. An added provider must match the CLI version, so add it again after you upgrade Archon. Adding a provider connects Archon to the agent; it does not install the agent's own CLI. Your native configuration and login (`~/.claude`, `~/.codex`, Pi's `auth.json`, Antigravity's `~/.gemini`) keep working. Source checkouts and Docker images run Claude, Codex, Pi and Antigravity from source with no add step. See [Installation → Providers](/getting-started/installation/#providers).
+`archon setup` asks which to add and then sets up their authentication. An added provider must match the CLI version, so add it again after you upgrade Archon. Adding a provider connects Archon to the agent; it does not install the agent's own CLI. Your native configuration and login (`~/.claude`, `~/.codex`, Pi's `auth.json`) keep working. Source checkouts and Docker images run Claude, Codex and Pi from source with no add step. See [Installation → Providers](/getting-started/installation/#providers).
 
 ## Removed providers
 
@@ -302,7 +301,6 @@ An exception that escapes a detached extension callback, such as a timer or a wa
 
 See the [Pi documentation](https://pi.dev) for extensions, the model registry and settings.
 
-
 ## Antigravity (agy)
 
 Antigravity's CLI (`agy`) exposes its agent through the Agent Client Protocol (ACP). Archon starts `agy acp --stdio` per node and speaks JSON-RPC 2.0 over stdio. `agy` is a separate package from the Antigravity IDE; install it from [antigravity.google](https://antigravity.google/product/antigravity-cli).
@@ -351,58 +349,6 @@ It does not remove Archon's governance. The node's `allowed_tools` / `denied_too
 `mode: auto` and `effort: max` exist on the `agy` command line but not in the ACP session: the ACP server offers `default`, `accept-edits`, `plan` and `low`, `medium`, `high`, `xhigh`, so those two values are refused rather than sent and lost.
 
 `model`, `effort`, `mode` and `skipPermissions` are carried in a run snapshot. The path, named agent, extra directories and customization toggle are local to the machine that runs the node. The workflow `sandbox:` field is Claude's object form and is not supported here; use `assistants.agy.sandbox` for Antigravity's toggle.
-
-## OpenCode
-
-:::caution[Deprecated]
-No Archon maintainer owns OpenCode. It keeps working. See [Deprecated providers](#deprecated-providers).
-:::
-
-Archon runs OpenCode through `@opencode-ai/sdk` as an embedded server that it starts, protects with a random password and stops after its last request. Connecting to an external OpenCode server is not supported.
-
-`@archon/providers` brings the SDK, but not the `opencode` executable. Install the [OpenCode CLI](https://opencode.ai/docs/#install) on the Archon process's `PATH`. In Docker, install it on `appuser`'s `PATH` in a derived image (see [Customizing the image](/deployment/docker/#customizing-the-image)). `archon doctor` checks both without starting the server.
-
-OpenCode handles its own authentication; Archon passes no keys. Run `opencode` and use `/connect`, or store credentials in `~/.config/opencode/opencode.json` with `{env:VAR}` or `{file:PATH}` substitution. Connected credentials persist in `~/.local/share/opencode/auth.json`.
-
-All nodes share one embedded server, so codebase env vars do not reach OpenCode, and Archon warns when a node would have received any.
-
-```yaml
-assistants:
-  opencode:
-    model: anthropic/claude-3-5-sonnet   # required format: <provider>/<model>; list them with `opencode models`
-```
-
-## GitHub Copilot
-
-:::caution[Deprecated]
-No Archon maintainer owns GitHub Copilot. It keeps working. See [Deprecated providers](#deprecated-providers).
-:::
-
-Archon drives the Copilot CLI through `@github/copilot-sdk`. You need an active Copilot subscription.
-
-A source install gets the CLI with `bun install`. For a compiled Archon, install it with `npm install -g @github/copilot`. Archon finds it through `COPILOT_BIN_PATH`, then `assistants.copilot.copilotCliPath`, then `~/.archon/vendor/copilot/copilot` (`copilot.exe` on Windows), then common install locations.
-
-Copilot picks its credential in this order:
-
-1. `COPILOT_GITHUB_TOKEN` in the environment.
-2. With `useLoggedInUser: false`, a generic `GH_TOKEN` or `GITHUB_TOKEN`.
-3. The login from `copilot login`, the default.
-
-Archon ignores `GH_TOKEN` and `GITHUB_TOKEN` unless you opt in, because a classic GitHub token has no Copilot entitlement and fails with a misleading SDK error.
-
-```yaml
-assistants:
-  copilot:
-    model: gpt-5-mini              # for example gpt-5, gpt-5-mini, claude-sonnet-4.5; unset passes auto
-    modelReasoningEffort: medium   # any Archon effort, clamped to the SDK's low..max
-    copilotCliPath: /absolute/path/to/copilot
-    configDir: /absolute/path/to/copilot-config   # default: the SDK's own, usually ~/.copilot
-    enableConfigDiscovery: false   # default false; true loads the repo's .copilot/ MCP servers and skills
-    useLoggedInUser: true          # default true; false allows GH_TOKEN or GITHUB_TOKEN
-    logLevel: error                # none, error, warning, info, debug or all
-```
-
-Copilot has no session-fork API. When Archon asks for a fork on retry, it starts a fresh session and posts a warning.
 
 ## Per-user credentials and AI Settings
 

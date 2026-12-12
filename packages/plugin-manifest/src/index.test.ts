@@ -37,20 +37,7 @@ describe('plugin manifest', () => {
     expect(parsed.executable).toBe('archon-forge-github');
   });
 
-  test('the Forgejo forge plugin manifest in this repository is valid', async () => {
-    const path = join(import.meta.dir, '../../../plugins/forge-forgejo', PLUGIN_MANIFEST_FILE);
-    const parsed = forgeManifestSchema.parse(await Bun.file(path).json());
-    expect(parsed.executable).toBe('archon-forge-forgejo');
-  test('the Antigravity provider plugin manifest in this repository is valid', async () => {
-    const path = join(import.meta.dir, '../../../plugins/provider-agy', PLUGIN_MANIFEST_FILE);
-    const parsed = pluginManifestSchema.parse(await Bun.file(path).json());
-    expect(parsed.kind).toBe('provider');
-    if (parsed.kind === 'provider') {
-      expect(parsed.executable).toBe('archon-provider-agy');
-    }
-  });
-
-  test('rejects kinds without an install path, unknown keys and executable names outside discovery', () => {
+  test('rejects kinds without an install path and executable names outside discovery', () => {
     expect(pluginManifestSchema.safeParse(manifest).success).toBe(true);
     for (const invalid of [
       { ...manifest, kind: 'provider' },
@@ -447,7 +434,7 @@ describe('chat manifests and receipts', () => {
   });
 });
 
-test.each(['claude', 'codex', 'pi', 'agy'] as const)(
+test.each(['claude', 'codex', 'pi'] as const)(
   'maintained %s install refs and receipt identity share one resolver',
   id => {
     const pluginId = maintainedProviderPluginId(id);

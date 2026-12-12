@@ -29,15 +29,7 @@
  */
 import { readFile, writeFile } from 'fs/promises';
 import { join, resolve } from 'path';
-<<<<<<< HEAD
-import { getRegisteredProviders } from '@archon/providers';
-=======
-import {
-  getRegisteredProviders,
-  maintainedDescriptors,
-  DEPRECATED_PROVIDERS_DOCS_PATH,
-} from '@archon/providers';
->>>>>>> 4f94b787d (Antigravity (agy) is a maintained provider)
+import { getRegisteredProviders, maintainedDescriptors } from '@archon/providers';
 import { registerInProcessProviders } from '@archon/providers/in-process';
 import type { ProviderCapabilities, ProviderRegistration } from '@archon/providers';
 import { providerCapabilitiesSchema } from '../packages/provider-contract/src/capabilities';
@@ -331,26 +323,6 @@ function buildMarkdown(providers: ProviderRegistration[], caveats: ResolvedCavea
  * several refuses rather than guess which vendor a stored key belongs to. The matrix
  * reads no credential axis today; passing the specs through keeps a future one honest.
  */
-function pluginCredentialCatalog(
-  descriptor: (typeof maintainedDescriptors)[keyof typeof maintainedDescriptors]
-): ProviderRegistration['credentials'] {
-  const { specs } = descriptor.credentials;
-  const vendors = new Set(specs.map(spec => spec.vendor));
-  if (vendors.size > 1) {
-    return {
-      kind: 'static',
-      specs,
-      vendorFor: () => {
-        throw new Error(
-          `Provider '${descriptor.id}' declares ${String(vendors.size)} credential vendors; read vendorFor from the provider registry`
-        );
-      },
-    };
-  }
-  const vendor = specs[0]?.vendor;
-  return { kind: 'static', specs, vendorFor: () => vendor };
-}
-
 /**
  * A maintained provider that runs as a plugin (Antigravity) is not in the in-process
  * registry, but it is still built from this repository and must appear in the matrix.
@@ -367,8 +339,17 @@ function withMaintainedPlugins(
       displayName: descriptor.displayName,
       capabilities: descriptor.capabilities,
       builtIn: true,
-      credentials: pluginCredentialCatalog(descriptor),
-      credentials: descriptor.credentials,
+      credentials: {
+        ...descriptor.credentials,
+        // The registry adds this when a descriptor registers; the matrix synthesizes the
+        // registration itself, so a one-vendor catalog answers the same way here.
+        vendorFor(model): string | undefined {
+          const { specs } = descriptor.credentials;
+          if (specs.length === 1) return specs[0].vendor;
+          if (model === undefined) return undefined;
+          return specs.find(spec => model.split('/')[0] === spec.vendor)?.vendor;
+        },
+      },
       factory: () => {
         throw new Error(`Provider '${descriptor.id}' runs as an installed plugin`);
       },

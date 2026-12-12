@@ -369,7 +369,12 @@ describe('AgyProvider conformance and runtime behavior', () => {
     const prevPath = process.env.PATH;
     process.env.PATH = `${resolve(wrapper, '..')}:${prevPath ?? ''}`;
     try {
-      const listed = await provider.listModels({ signal: AbortSignal.timeout(5000) });
+      const listed = await provider.listModels({
+        scope: 'install',
+        env: {},
+        signal: AbortSignal.timeout(5000),
+      });
+      if (listed.state !== 'models') throw new Error(`not_connected: ${listed.state}`);
       expect(listed.models).toEqual([
         { id: 'gemini-3.8-flash-medium', label: 'Gemini 3.8 Flash (Medium)' },
         { id: 'gemini-4-neon-high', label: 'Gemini 4 Neon (High)' },

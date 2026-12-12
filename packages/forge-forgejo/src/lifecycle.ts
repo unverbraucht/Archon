@@ -13,7 +13,12 @@ import { handleForgejoChecksRerun } from './checks';
 import { upsertComment } from './comments';
 import { mergePullRequest } from './merge';
 import { refused, unknown, unverified, type Submit } from './mutation-outcome';
-import { createPullRequest, editPullRequestBody, setDraftState } from './pull-requests';
+import {
+  closePullRequest,
+  createPullRequest,
+  editPullRequestBody,
+  setDraftState,
+} from './pull-requests';
 import { replyOnThread, submitReview } from './reviews';
 import {
   addLabel,
@@ -23,6 +28,7 @@ import {
   ensureLabel,
   removeLabel,
   setLabels,
+  setAssignee,
 } from './workitems';
 
 export async function handleForgejoMutation(
@@ -58,6 +64,8 @@ export async function handleForgejoMutation(
         return await createPullRequest(request, fetchImpl, token, submit);
       case 'pr.edit-body':
         return await editPullRequestBody(request, fetchImpl, token, submit);
+      case 'pr.close':
+        return await closePullRequest(request, fetchImpl, token, submit);
       case 'pr.ready':
       case 'pr.draft':
         return await setDraftState(request, fetchImpl, token, submit);
@@ -70,6 +78,9 @@ export async function handleForgejoMutation(
         return await submitReview(request, fetchImpl, token, submit);
       case 'attachment.put':
         return await putAttachment(request, fetchImpl, token, submit);
+      case 'workitem.assignee.add':
+      case 'workitem.assignee.remove':
+        return await setAssignee(request, fetchImpl, token, submit);
       case 'workitem.close':
         return await closeWorkItem(request, fetchImpl, token, submit);
       case 'pr.thread.reply':

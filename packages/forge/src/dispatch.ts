@@ -23,7 +23,12 @@ import {
   type PluginDiscovery,
   type SourcePlugin,
 } from './discovery';
-import { ForgeConfigError, normalizeHost, type ForgePluginConfig } from './plugin-config';
+import {
+  ForgeConfigError,
+  normalizeHost,
+  plainHttpHosts,
+  type ForgePluginConfig,
+} from './plugin-config';
 import { runPluginProcess, type PluginProcessResult } from './plugin-process';
 import { type LimitWaitEnd, retryRead, waitOutLimit } from './repeat';
 export { FORGE_PLUGIN_TIMEOUT_MS } from './plugin-process';

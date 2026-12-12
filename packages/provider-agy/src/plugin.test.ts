@@ -94,8 +94,13 @@ describe('archon-provider-agy stdio plugin', () => {
       ]);
       expect(credViolations).toEqual([]);
 
-      const models = await client.listModels({ signal: AbortSignal.timeout(5000) });
-      expect(models.models.length).toBeGreaterThan(0);
+      const catalog = await client.listModels({
+        scope: 'install',
+        env: {},
+        signal: AbortSignal.timeout(5000),
+      });
+      if (catalog.state !== 'models') throw new Error(`not_connected: ${catalog.state}`);
+      expect(catalog.models.length).toBeGreaterThan(0);
 
       const diag = await client.diagnose({
         assistantConfig,

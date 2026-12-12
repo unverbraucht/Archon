@@ -9,7 +9,7 @@ import {
   type ProviderDiagnostics,
   type ProviderEvent,
   type ProviderFailureClass,
-  type ProviderModelList,
+  type ProviderModelCatalog,
   type ResultChunk,
   type SendQueryOptions,
 } from '@archon/provider-contract';
@@ -406,7 +406,7 @@ export class AgyProvider implements IAgentProvider {
 
   async listModels(
     request: Parameters<NonNullable<IAgentProvider['listModels']>>[0]
-  ): Promise<ProviderModelList> {
+  ): Promise<ProviderModelCatalog> {
     const binary = resolveAgyBinary(undefined, process.env);
     const client = new AcpClient(
       this.spawner({
@@ -429,10 +429,10 @@ export class AgyProvider implements IAgentProvider {
       );
       const models = (session.models?.availableModels ?? []).map(entry => ({
         id: entry.modelId,
-        ...(entry.name ? { label: entry.name } : {}),
+        label: entry.name ?? entry.modelId,
       }));
       client.notify('session/close', { sessionId: session.sessionId });
-      return { models };
+      return { state: 'models', models };
     } finally {
       await client.close();
     }
@@ -552,10 +552,9 @@ export class AgyProvider implements IAgentProvider {
         options,
         signal
       );
-      const outputSchema =
-        options?.outputFormat?.type === 'json_schema'
-          ? options.outputFormat.schema
-          : options?.nodeConfig?.output_format;
+      // Structured output arrives only as the query's output format now; the workflow
+      // validates the schema before the turn starts, so the provider reads it as given.
+      const outputSchema = options?.outputFormat?.schema;
       const effectivePrompt = outputSchema
         ? augmentPromptForJsonSchema(prompt, outputSchema)
         : prompt;
