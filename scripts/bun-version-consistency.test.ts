@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 /**
@@ -62,4 +62,41 @@ describe('Bun version consistency', () => {
       }
     }
   );
+
+  test('the installed Bun type packages agree with package.json engines.bun', () => {
+    // The lockfile's resolved state, not the declared ranges: a range that allows
+    // the wrong version installs it and fails here (#6830 was exactly that drift —
+    // CI ran Bun 1.4.5 while the locked types said 1.3.10, with no failing check).
+    const readVersion = (manifest: string): string => {
+      try {
+        return (
+          (JSON.parse(readFileSync(resolve(root, manifest), 'utf8')) as { version?: string })
+            .version ?? ''
+        );
+      } catch (error) {
+        throw new Error(
+          `${manifest} is missing or unreadable; run bun install first (${(error as Error).message})`
+        );
+      }
+    };
+
+    const bunTypes = readVersion('node_modules/bun-types/package.json');
+    const typesBun = readVersion('node_modules/@types/bun/package.json');
+    // The bun-types @types/bun resolves to: its own nested copy when the hoisted one
+    // does not satisfy @types/bun's requirement, the hoisted one otherwise.
+    const nestedManifest = 'node_modules/@types/bun/node_modules/bun-types/package.json';
+    const bunTypesForTypesBun = existsSync(resolve(root, nestedManifest))
+      ? readVersion(nestedManifest)
+      : bunTypes;
+
+    const mismatches = [
+      ['bun-types', bunTypes],
+      ["@types/bun's bun-types", bunTypesForTypesBun],
+      ['@types/bun', typesBun],
+    ]
+      .filter(([, version]) => version !== expected)
+      .map(([name, version]) => `${name} resolves to ${version} (expected ${expected})`);
+
+    expect(mismatches).toEqual([]);
+  });
 });
