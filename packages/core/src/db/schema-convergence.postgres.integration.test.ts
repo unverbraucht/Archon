@@ -282,8 +282,7 @@ describe.skipIf(!baseUrl)('PostgreSQL schema convergence and conflict retry', ()
 
     await boot();
 
-    // The read's seek names `item_id` alone; `started_at` orders the entries the seek returns,
-    // which is what lets the comparison reject a run without reading its row.
+    // `started_at` is a key column, not an INCLUDE column, and the legacy index is gone.
     expect(await keyColumns('idx_workflow_runs_item_started')).toEqual(['item_id', 'started_at']);
     expect(await present('idx_workflow_runs_item')).toBe(false);
   });
