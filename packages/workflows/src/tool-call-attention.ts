@@ -64,7 +64,12 @@ function createToolCallAttention(
   options: ToolCallAttentionOptions,
   retainCleanup: (retry: () => Promise<boolean>) => void
 ): {
-  hasOpenTools(): boolean;
+  /**
+   * Whether a tool call is open. With `quietLimitMs`, a call that has shown no progress for
+   * that long no longer counts: a tool that never returns (a blocked pipe, a FIFO open, a
+   * command waiting on a terminal) must not suspend the idle watchdog forever.
+   */
+  hasOpenTools(quietLimitMs?: number): boolean;
   /** Current stall identities, while the run row shows them. */
   stall(): StreamStall | undefined;
   observe(event: ProviderEvent): Promise<void>;
@@ -232,7 +237,13 @@ function createToolCallAttention(
   }
 
   return {
-    hasOpenTools: () => tools.size > 0,
+    hasOpenTools: (quietLimitMs?: number): boolean => {
+      if (quietLimitMs === undefined) return tools.size > 0;
+      const time = now();
+      for (const tool of tools.values())
+        if (time - Date.parse(tool.lastProgressAt) < quietLimitMs) return true;
+      return false;
+    },
     stall: () => stall,
     async observe(event: ProviderEvent): Promise<void> {
       if (event.type === 'tool_call') trackToolCall(event);
