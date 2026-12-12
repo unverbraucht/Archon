@@ -30,14 +30,25 @@ const labelSchema = z.object({
 });
 type Label = z.infer<typeof labelSchema>;
 
+/**
+ * A list field Forgejo answers as a nil Go slice: `null`, not `[]`. Measured 2026-11-29 on
+ * `nas.kevin-read.com:3864` (Forgejo 1.22): every issue without an assignee answers
+ * `"assignees": null`, while `labels` comes back `[]`. `z.array(...).default([])` only covers a
+ * *missing* key, so declaring `assignees` made `workitem.view` fail with "expected array,
+ * received null" for most of the board the moment the field was read. A nil slice is the
+ * empty list, and another instance may answer `null` for either field.
+ */
+const listOrNull = <T extends z.ZodTypeAny>(item: T) =>
+  z.preprocess(value => (value === null || value === undefined ? [] : value), z.array(item));
+
 export const issueSchema = z.object({
   number: z.number().int().positive(),
   html_url: z.url(),
   title: z.string(),
   body: z.string().nullable(),
   state: z.enum(['open', 'closed']),
-  labels: z.array(z.object({ id: z.number().int(), name: z.string().min(1) })).default([]),
-  assignees: z.array(userSchema).default([]),
+  labels: listOrNull(z.object({ id: z.number().int(), name: z.string().min(1) })),
+  assignees: listOrNull(userSchema),
   pull_request: z.unknown().nullable().optional(),
   repository: z
     .object({ full_name: z.string().min(1) })
