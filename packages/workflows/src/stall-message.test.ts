@@ -108,12 +108,16 @@ describe('stall messages', () => {
     expect(await textsOf(next)).toHaveLength(1);
   });
 
-  test('a limit of 0 sends and records nothing', async () => {
+  test('a limit of 0 bounds only the engine: the channel still takes an operator message', async () => {
     const h = harness({ policy: { stallMessageLimit: 0, toolCallAttentionMs: 30 * MINUTE } });
     const pass = h.messenger.openPass();
-    expect(pass.turnMessages).toBeUndefined();
     await pass.check(stallOf(h));
     expect(h.events()).toEqual([]);
+    expect(await pass.pushOperator('use the helper', 'kread')).toBe(true);
+    expect(h.events()).toEqual([
+      expect.objectContaining({ sent: true, sender: 'operator', actor: 'kread' }),
+    ]);
+    expect(await textsOf(pass)).toEqual(['Message from the operator (kread):\nuse the helper']);
   });
 
   test('a provider that cannot take a message is recorded once per attempt, however long it stalls', async () => {
@@ -133,22 +137,91 @@ describe('stall messages', () => {
     const pass = h.messenger.openPass();
     await pass.check(stallOf(h));
     await pass.refused('no active turn to steer');
-    const refusal = {
-      sent: false,
-      reason: 'provider_refused',
-      provider: 'codex',
-      count: 1,
-      limit: 3,
-      error: 'no active turn to steer',
-    };
-    expect(h.events()).toEqual([expect.objectContaining({ sent: true, count: 1 }), refusal]);
+    expect(h.events()).toEqual([
+      expect.objectContaining({ sent: true, count: 1 }),
+      expect.objectContaining({
+        sent: false,
+        reason: 'provider_refused',
+        sender: 'engine',
+        provider: 'codex',
+        count: 1,
+        limit: 3,
+        error: 'no active turn to steer',
+      }),
+    ]);
     expect(h.transcript()).toEqual([
       expect.objectContaining({
         type: 'stall_message',
         step: 'ci',
         stall_message: expect.objectContaining({ sent: true, sender: 'engine', count: 1 }),
       }),
-      expect.objectContaining({ type: 'stall_message', step: 'ci', stall_message: refusal }),
+      expect.objectContaining({
+        type: 'stall_message',
+        step: 'ci',
+        stall_message: expect.objectContaining({
+          sent: false,
+          reason: 'provider_refused',
+          sender: 'engine',
+        }),
+      }),
+    ]);
+  });
+
+  test('an operator message is framed with who sent it and recorded with the actor', async () => {
+    const h = harness();
+    const pass = h.messenger.openPass();
+    expect(await pass.pushOperator('use the existing helper', 'kread')).toBe(true);
+    expect(await textsOf(pass)).toEqual([
+      'Message from the operator (kread):\nuse the existing helper',
+    ]);
+    expect(h.events()).toEqual([
+      expect.objectContaining({
+        sent: true,
+        sender: 'operator',
+        actor: 'kread',
+        provider: 'claude',
+      }),
+    ]);
+  });
+
+  test('a closed pass takes no operator message and records nothing', async () => {
+    const h = harness();
+    const pass = h.messenger.openPass();
+    pass.close();
+    expect(await pass.pushOperator('too late', 'kread')).toBe(false);
+    expect(h.events()).toEqual([]);
+  });
+
+  test('a provider that cannot take messages records the operator refusal and clears the request', async () => {
+    const h = harness({ provider: 'pi', capabilities: {} });
+    const pass = h.messenger.openPass();
+    expect(await pass.pushOperator('use the helper', 'kread')).toBe(true);
+    expect(h.events()).toEqual([
+      expect.objectContaining({
+        sent: false,
+        reason: 'provider_unsupported',
+        sender: 'operator',
+        actor: 'kread',
+        text: 'use the helper',
+        provider: 'pi',
+      }),
+    ]);
+  });
+
+  test('a refusal names the operator message it refused', async () => {
+    const h = harness({ provider: 'codex' });
+    const pass = h.messenger.openPass();
+    await pass.pushOperator('use the helper', 'kread');
+    await pass.refused('no active turn to steer');
+    expect(h.events()).toEqual([
+      expect.objectContaining({ sent: true, sender: 'operator' }),
+      expect.objectContaining({
+        sent: false,
+        reason: 'provider_refused',
+        sender: 'operator',
+        actor: 'kread',
+        error: 'no active turn to steer',
+      }),
     ]);
   });
 

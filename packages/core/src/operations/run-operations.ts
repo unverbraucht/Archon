@@ -18,6 +18,7 @@ import { z } from 'zod';
 import { toError } from '../utils/error';
 import { inputInvalidRefusalSchema, operationOver, refusalSet } from './operation';
 import { runEndTurnEntries } from './end-turn';
+import { runSteerEntries } from './steer';
 import { runReleaseContainerEntries } from './run-release-container-operation';
 import { runRestartEntries } from './run-restart-operation';
 import { runStartEntries } from './run-start-operation';
@@ -795,5 +796,6 @@ export const runOperationEntries = {
   ...runRestartEntries,
   ...runStartEntries,
   ...runEndTurnEntries,
+  ...runSteerEntries,
   ...runReleaseContainerEntries,
 } as const;

@@ -56,6 +56,7 @@ import { runRestartConformance } from './run-restart.conformance';
 import { runStartConformance } from './run-start.conformance';
 import { runCleanupConformance } from './run-cleanup.conformance';
 import { runEndTurnConformance } from './end-turn.conformance';
+import { runSteerConformance } from './steer.conformance';
 import { nodeSessionConformance } from './node-session-operations.conformance';
 import { whoamiConformance } from './whoami-operation.conformance';
 
@@ -130,6 +131,7 @@ const FIXTURES: readonly ((host: ConformanceHost) => void)[] = [
   runStartConformance,
   runCleanupConformance,
   runEndTurnConformance,
+  runSteerConformance,
   nodeSessionConformance,
   capacityConformance,
   eventConformance,
@@ -306,6 +308,7 @@ export function runOperatorConformance(
         ...triggerRetryDeps({ deps: { ...createWorkflowDeps(), store }, records }),
         runTargets: { store, codebases: records.codebases },
         endTurns: { store },
+        steers: { store },
         // Conversations are private here, so a surface that signs a user in shows who may
         // reach which; the operator reaches every one whatever this says.
         nodeSessions: {

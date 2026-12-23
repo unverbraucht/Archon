@@ -620,6 +620,7 @@ export async function cliOperatorDeps(
     runTargets: { store: host.deps.store, codebases: host.records.codebases },
     events: { bundled: bundledSourcePlugins, codebases: host.records.codebases },
     endTurns: { store: host.deps.store },
+    steers: { store: host.deps.store },
     nodeSessions: {
       store: host.deps.store,
       getConversation: id => host.records.conversations.getConversationById(id),

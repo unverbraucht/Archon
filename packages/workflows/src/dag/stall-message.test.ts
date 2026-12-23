@@ -164,14 +164,15 @@ describe('the engine asks a stalled session', () => {
     expect(outcome.completed).toBe(true);
     expect(outcome.messages.map(event => event.data)).toEqual([
       expect.objectContaining({ sent: true, count: 1 }),
-      {
+      expect.objectContaining({
         sent: false,
         reason: 'provider_refused',
+        sender: 'engine',
         provider: 'codex',
         count: 1,
         limit: 2,
         error: 'no active turn to steer',
-      },
+      }),
     ]);
   });
 

@@ -231,6 +231,10 @@ export const workflowHelp: HelpGroup = {
       'runEndTurn',
       "Record a request to end a running run's stalled turns, discarding their unfinished work;\nthe run keeps running, and its owner ends a stall still observed at its next check\nWith --item: the item's running run with a stalled turn\n--data-file may add stalls: the ones you saw; refused if they changed since\nA refusal exits 2; with --json it prints { ok: false, refusal: { code, message } }"
     ),
+    operationEntry(
+      'runSteer',
+      "Record an operator's message for a running run's node; the live owner delivers it to\nthat node's session at its next step, without interrupting the turn\n--node names the persisted step name; --message is the text\nWith --item: the item's running run\nA request whose node is not running stays pending on the run\nA refusal exits 2; with --json it prints { ok: false, refusal: { code, message } }"
+    ),
     operationEntry('attentionAnswer', 'Answer a paused attention wait, or an ask, by its ref'),
     operationEntry(
       'attentionWithdraw',

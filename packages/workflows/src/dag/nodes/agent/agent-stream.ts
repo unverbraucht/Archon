@@ -22,6 +22,7 @@ import { createWatchdogResetRecorder } from '../../../logger';
 import { withIdleTimeout } from '../../../utils/idle-timeout';
 import { withStaleResumeRetry } from '../../../stale-resume';
 import { isEndTurnRequested } from '../../../end-turn-request';
+import { clearSteerRequestsMetadata, readSteerRequests } from '../../../steer-request';
 import type { createStallMessenger, StallMessagePass } from '../../../stall-message';
 import { safeSendMessage, type SendMessageContext } from '../../../platform-messages';
 import { getLog } from '../../log';
@@ -406,6 +407,7 @@ function stopCheck(
           pc.abortController.abort();
           return true;
         }
+        await drainOperatorSteers(pc, stallMessages);
       } catch (cancelCheckErr) {
         getLog().warn(
           { err: cancelCheckErr as Error, workflowRunId: ctx.workflowRun.id, ...turnLog(pc) },
@@ -449,6 +451,37 @@ async function operatorEndedTurn(
   if (!(await isEndTurnRequested(pc.ctx.deps.store, runId, stall))) return false;
   getLog().warn({ workflowRunId: runId, ...turnLog(pc) }, 'dag.turn_ended_by_operator');
   return true;
+}
+
+/**
+ * Delivers the operator's pending steer requests for this step into the live pass's channel,
+ * clearing each request the pass took. Requests naming another step stay pending on the run
+ * row until that step's own stream drains them; a request on a run that has ended is never
+ * delivered. The pass records each delivery (or refusal) itself, so the run's events carry
+ * who sent what.
+ */
+async function drainOperatorSteers(
+  pc: AgentPassContext,
+  stallMessages: StallMessagePass
+): Promise<void> {
+  const runId = pc.ctx.workflowRun.id;
+  const run = await pc.ctx.deps.store.getWorkflowRun(runId);
+  if (run === null || run.status !== 'running') return;
+  const pending = readSteerRequests(run.metadata).filter(request => request.node === pc.stepName);
+  if (pending.length === 0) return;
+  const handled: string[] = [];
+  for (const request of pending) {
+    if (await stallMessages.pushOperator(request.text, request.actor)) handled.push(request.id);
+  }
+  if (handled.length === 0) return;
+  await pc.ctx.deps.store.updateWorkflowRunMetadataIfRunning(
+    runId,
+    clearSteerRequestsMetadata(handled)
+  );
+  getLog().info(
+    { workflowRunId: runId, ...turnLog(pc), steers: handled.length },
+    'dag.operator_steers_delivered'
+  );
 }
 
 /**
