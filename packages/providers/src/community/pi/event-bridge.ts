@@ -2,6 +2,7 @@ import { createLogger } from '@archon/paths';
 import type { AgentSession, AgentSessionEvent } from '@earendil-works/pi-coding-agent';
 import type { AssistantMessage, StopReason, Usage } from '@earendil-works/pi-ai';
 import {
+  TURN_MESSAGE_REFUSED_WARNING_CODE,
   toolCallSchema,
   truncateToolOutput,
   type ProviderStopReason,
@@ -487,7 +488,8 @@ export async function* bridgeSession(
   abortSignal?: AbortSignal,
   structuredToolOutput?: () => Record<string, unknown> | undefined,
   uiBridge?: BridgeNotifier,
-  extensionTurn?: PiExtensionTurn
+  extensionTurn?: PiExtensionTurn,
+  turnMessages?: AsyncIterable<string>
 ): AsyncGenerator<MessageChunk> {
   const queue = new AsyncQueue<BridgeQueueItem>();
   // The session exists before the prompt runs, so it is named first, as the result will name
@@ -675,12 +677,20 @@ export async function* bridgeSession(
   });
 
   let promptRunning = !(extensionFailed || abortSignal?.aborted);
+  // Resolved when the prompt settles, so the steering drain below stops reading at turn
+  // end: a steer into an idle session is never delivered, and the session is disposed in
+  // the cleanup below.
+  let markPromptSettled: () => void = () => {};
+  const promptSettled = new Promise<void>(resolve => {
+    markPromptSettled = resolve;
+  });
   if (promptRunning) {
     void session
       .prompt(prompt)
       .then(
         () => {
           promptRunning = false;
+          markPromptSettled();
           if (sawAgentEnd) {
             flushPending();
             queue.push({
@@ -692,6 +702,7 @@ export async function* bridgeSession(
         },
         (err: unknown) => {
           promptRunning = false;
+          markPromptSettled();
           queue.push({ kind: 'error', error: err as Error });
         }
       )
@@ -700,6 +711,36 @@ export async function* bridgeSession(
       .catch((err: unknown) => {
         queue.push({ kind: 'error', error: err as Error });
       });
+  }
+
+  // Engine and operator messages for the live turn: drain the queue into Pi's steering
+  // queue, which delivers each text after the current tool calls finish, before the next
+  // LLM call — never mid-tool-call, matching the turnMessages contract. The drain stops
+  // when the prompt settles or the caller aborts; a text the runtime refuses is reported
+  // as a warning, never shown as delivered.
+  if (turnMessages && promptRunning) {
+    const texts = turnMessages[Symbol.asyncIterator]();
+    void (async () => {
+      while (promptRunning && !abortSignal?.aborted) {
+        const next = await Promise.race([
+          texts.next(),
+          promptSettled.then(() => 'settled' as const),
+        ]);
+        if (next === 'settled' || next.done) return;
+        try {
+          await session.steer(next.value);
+        } catch (err) {
+          queue.push({
+            kind: 'chunk',
+            chunk: {
+              type: 'warning',
+              code: TURN_MESSAGE_REFUSED_WARNING_CODE,
+              message: `Pi did not take the message into the turn: ${err instanceof Error ? err.message : String(err)}`,
+            },
+          });
+        }
+      }
+    })();
   }
 
   const finishResult = (terminal: ResultChunk): ResultChunk => {

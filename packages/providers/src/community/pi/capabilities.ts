@@ -21,6 +21,7 @@ export const PI_CAPABILITIES: ProviderCapabilities = {
   backgroundWork: 'none',
   sessionResume: true,
   sessionFork: true,
+  turnMessages: true, // session.steer() queues each text for the next turn boundary, without interrupting the turn
   mcp: false,
   hooks: false,
   skills: true,
