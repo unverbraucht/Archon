@@ -8,11 +8,12 @@ import type { CliReaders } from '../utils/command-host';
 import {
   attentionQueueSource,
   projectRefForCodebase,
+  type RegisteredProjectRef,
 } from '@archon/core/operations/attention-queue';
 import { readOpenWorkRuns } from '@archon/core/operations/open-work';
-import { readItem, readItemOfRun } from '@archon/workflows/item-read';
+import { readItem, readItemOfRun, readItemRunsOnly } from '@archon/workflows/item-read';
 import { startOriginText } from '@archon/workflows/schemas/start-origin-text';
-import { itemReadLines } from './workflow-item-text';
+import { itemReadLines, itemRunsOnlyLines } from './workflow-item-text';
 import { attentionItemLines } from './workflow-attention-text';
 import { refusedStartItems } from '@archon/workflows/queue-items-without-run';
 import { drainedHosts } from '@archon/core/workflows/trigger-host';
@@ -342,6 +343,16 @@ export async function workflowRunsCommand(
   }
   const statusFilter = parseRunsStatus(opts.status);
   if (statusFilter instanceof Error) return refuseRuns(opts, statusFilter);
+  if (opts.runsOnly === true && opts.item === undefined) {
+    return refuseRuns(
+      opts,
+      new Error(
+        opts.itemOf !== undefined
+          ? '--runs-only and --item-of are mutually exclusive: --runs-only narrows --item.'
+          : '--runs-only requires --item.'
+      )
+    );
+  }
   if (opts.itemOf !== undefined) {
     if (opts.item !== undefined)
       return refuseRuns(opts, new Error('--item and --item-of are mutually exclusive.'));
@@ -375,6 +386,8 @@ interface RunsOptions {
   open?: boolean;
   /** Read this item in the project: its runs, open questions and answers. */
   item?: string;
+  /** With --item: read only the item's own runs and queued starts, not the install-wide queue. */
+  runsOnly?: boolean;
   /** Read the item this run belongs to, in whichever project it is. */
   itemOf?: string;
   verbose?: boolean;
@@ -411,29 +424,14 @@ async function readItemCommand(
     return refuseRuns(opts, new Error('--item reads an item in one registered project.'));
   }
   const project = projectRefForCodebase(codebase);
+  if (opts.runsOnly === true)
+    return await readItemRunsOnlyCommand(host, project, item, opts, codebase);
   const read = await readItem(
     attentionQueueSource(host.deps.store, host.records.isolation),
     project.key,
     item
   );
-  if (read === null) {
-    // Nothing has written the item; a start refused before it was accepted may have been for it.
-    const refused = (await refusedStartItems(host.deps.store)).filter(
-      start => start.project?.codebaseId === codebase.id && start.start.itemKey === item
-    );
-    if (opts.json) {
-      await writeJsonLine({ ok: false, error: 'not_found', item, refused });
-      return 1;
-    }
-    await writeStderr(
-      refused.length === 0
-        ? `No item '${item}' in project ${project.name}.\n`
-        : `No item '${item}' in project ${project.name}: no accepted start has named it. Refused starts for it:\n${refused
-            .map(start => attentionItemLines(start, 'brief').join('\n'))
-            .join('\n')}\n`
-    );
-    return 1;
-  }
+  if (read === null) return await writeItemNotFound(host, project, item, opts, codebase);
   if (opts.json) {
     await writeJsonLine(read);
     return 0;
@@ -441,6 +439,57 @@ async function readItemCommand(
   const served = await drainedHosts(host.deps.store);
   console.log(`\n${itemReadLines(read, served).join('\n')}\n`);
   return 0;
+}
+
+/**
+ * `--runs-only` with `--item`: the item's own runs and queued starts and nothing install-wide
+ * (`readItemRunsOnly`), for a caller that polls many items. The runs are the curated run
+ * fields, not the enriched window rows the full item read lists.
+ */
+async function readItemRunsOnlyCommand(
+  host: CliReaders,
+  project: RegisteredProjectRef,
+  item: string,
+  opts: RunsOptions,
+  codebase: NonNullable<RunsCodebase>
+): Promise<number> {
+  const read = await readItemRunsOnly(host.deps.store, project.key, item);
+  if (read === null) return await writeItemNotFound(host, project, item, opts, codebase);
+  if (opts.json) {
+    await writeJsonLine(read);
+    return 0;
+  }
+  console.log(`\n${itemRunsOnlyLines(read).join('\n')}\n`);
+  return 0;
+}
+
+/**
+ * The item read found nothing under the key: say so, and name any start refused before it was
+ * accepted that may have been for it.
+ */
+async function writeItemNotFound(
+  host: CliReaders,
+  project: RegisteredProjectRef,
+  item: string,
+  opts: RunsOptions,
+  codebase: NonNullable<RunsCodebase>
+): Promise<number> {
+  // Nothing has written the item; a start refused before it was accepted may have been for it.
+  const refused = (await refusedStartItems(host.deps.store)).filter(
+    start => start.project?.codebaseId === codebase.id && start.start.itemKey === item
+  );
+  if (opts.json) {
+    await writeJsonLine({ ok: false, error: 'not_found', item, refused });
+    return 1;
+  }
+  await writeStderr(
+    refused.length === 0
+      ? `No item '${item}' in project ${project.name}.\n`
+      : `No item '${item}' in project ${project.name}: no accepted start has named it. Refused starts for it:\n${refused
+          .map(start => attentionItemLines(start, 'brief').join('\n'))
+          .join('\n')}\n`
+  );
+  return 1;
 }
 
 /**

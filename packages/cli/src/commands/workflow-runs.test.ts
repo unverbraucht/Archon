@@ -1,5 +1,6 @@
 import { runThroughput, throughputAcrossRuns } from '@archon/workflows/throughput';
 import type { RunStartOrigin } from '@archon/workflows/schemas/resource-start';
+import type { WorkflowRun } from '@archon/workflows/schemas/workflow-run';
 import { startOriginText } from '@archon/workflows/schemas/start-origin-text';
 import {
   printListedRunThroughput,
@@ -1089,4 +1090,177 @@ it('shows loop exclusions on attempts, runs and model summaries without inventin
   } finally {
     output.mockRestore();
   }
+});
+
+describe('workflow runs --item --runs-only', () => {
+  let consoleSpy: Mock<(...args: unknown[]) => void>;
+  let stdoutSpy: ReturnType<typeof spyOn>;
+
+  beforeEach(() => {
+    consoleSpy = spyOn(console, 'log').mockImplementation(() => {});
+    stdoutSpy = spyOnJsonStdout();
+  });
+
+  afterEach(() => {
+    consoleSpy.mockRestore();
+    stdoutSpy.mockRestore();
+  });
+
+  const item = { id: 'item-1', projectKey: 'owner/repo', key: 'issue-7' };
+  const ownRun: WorkflowRun = {
+    origin: null,
+    id: 'run-own',
+    workflow_name: 'deliver',
+    conversation_id: null,
+    parent_conversation_id: null,
+    codebase_id: null,
+    status: 'running',
+    outcome: null,
+    completed_outcome: null,
+    user_message: '',
+    metadata: {},
+    active_phase_started_at: null,
+    started_at: new Date('2026-11-01T10:00:00.000Z'),
+    completed_at: null,
+    last_activity_at: null,
+    working_path: null,
+    user_id: null,
+    parent_run_id: null,
+    adopted_from_run_id: null,
+    output_root: null,
+    checkout_baseline: null,
+    files_retired_at: null,
+    item_id: item.id,
+  };
+  const queuedStart = {
+    requestId: 'req-1',
+    workflow: 'deliver',
+    role: 'step' as const,
+    resource: 'build',
+    hostId: 'host',
+    queuedAt: '2026-11-01T09:35:00.000Z',
+    ahead: 2,
+    blockedBy: null,
+  };
+
+  async function mockProject(): Promise<void> {
+    const codebaseDb = await import('@archon/core/db/codebases');
+    (codebaseDb.findCodebaseByDefaultCwd as ReturnType<typeof mock>).mockResolvedValueOnce({
+      id: 'cb-1',
+      name: 'owner/repo',
+      default_cwd: '/test/path',
+      storage_key: null,
+    });
+  }
+
+  /**
+   * A host whose store answers only the narrow read's two calls. The install-wide reads the
+   * full item read makes are spied on separately, so the test proves they stay untouched.
+   */
+  function narrowHost(found: unknown, queued: unknown[]) {
+    const host = createTestWorkflowHost();
+    const getItemRuns = mock(async () => found);
+    const listQueuedItemStarts = mock(async () => queued);
+    host.deps.store.getItemRuns = getItemRuns as unknown as typeof host.deps.store.getItemRuns;
+    host.deps.store.listQueuedItemStarts =
+      listQueuedItemStarts as unknown as typeof host.deps.store.listQueuedItemStarts;
+    const installReads = {
+      listHolds: mock(async () => ({ holds: [], allows: [] })),
+      listAllHeldItemStarts: mock(async () => []),
+      listPreparingStarts: mock(async () => []),
+      getRunLimit: mock(async () => null),
+    };
+    Object.assign(host.deps.store, installReads);
+    return { host, getItemRuns, listQueuedItemStarts, installReads };
+  }
+
+  it('refuses --runs-only without --item', async () => {
+    await expect(
+      workflowRunsCommand(createTestWorkflowHost(), '/test/path', { runsOnly: true })
+    ).rejects.toThrow('--runs-only requires --item.');
+    expect(
+      await workflowRunsCommand(createTestWorkflowHost(), '/test/path', {
+        json: true,
+        runsOnly: true,
+      })
+    ).toBe(1);
+    expect(JSON.parse(firstJsonPayload(stdoutSpy))).toEqual({
+      ok: false,
+      error: '--runs-only requires --item.',
+    });
+  });
+
+  it('refuses --runs-only with --item-of', async () => {
+    await expect(
+      workflowRunsCommand(createTestWorkflowHost(), '/test/path', {
+        runsOnly: true,
+        itemOf: 'run-own',
+      })
+    ).rejects.toThrow('--runs-only and --item-of are mutually exclusive');
+  });
+
+  it('reads only the item runs and queued starts, leaving the install-wide reads untouched', async () => {
+    await mockProject();
+    const { host, getItemRuns, listQueuedItemStarts, installReads } = narrowHost(
+      { item, runs: [ownRun], descendantIds: ['run-child'] },
+      [queuedStart]
+    );
+    expect(
+      await workflowRunsCommand(host, '/test/path', {
+        json: true,
+        item: 'issue-7',
+        runsOnly: true,
+      })
+    ).toBe(0);
+    const payload = JSON.parse(firstJsonPayload(stdoutSpy));
+    expect(payload.item).toEqual(item);
+    expect(payload.runs.map((run: { id: string }) => run.id)).toEqual(['run-own']);
+    // The curated run fields, not the raw store row: no user message, no metadata.
+    expect(payload.runs[0].workflow).toBe('deliver');
+    expect(payload.runs[0].startedAt).toBe('2026-11-01T10:00:00.000Z');
+    expect(payload.runs[0].workflow_name).toBeUndefined();
+    expect(payload.runs[0].user_message).toBeUndefined();
+    expect(payload.runs[0].metadata).toBeUndefined();
+    expect(payload.queued).toEqual([queuedStart]);
+    expect(payload.degraded).toEqual([]);
+    expect(payload.descendantIds).toEqual(['run-child']);
+    // The item is resolved, then the queued starts are read before the runs are re-read.
+    expect(getItemRuns).toHaveBeenCalledTimes(2);
+    expect(getItemRuns).toHaveBeenCalledWith('owner/repo', 'issue-7');
+    expect(listQueuedItemStarts).toHaveBeenCalledWith('item-1');
+    for (const read of Object.values(installReads)) expect(read).not.toHaveBeenCalled();
+  });
+
+  it('prints the narrow read as text', async () => {
+    await mockProject();
+    const { host } = narrowHost({ item, runs: [ownRun], descendantIds: [] }, [queuedStart]);
+    expect(await workflowRunsCommand(host, '/test/path', { item: 'issue-7', runsOnly: true })).toBe(
+      0
+    );
+    const output = consoleSpy.mock.calls.map(call => String(call[0])).join('\n');
+    expect(output).toContain('Item issue-7 (owner/repo): runs and queued starts only');
+    expect(output).toContain('run-own');
+    expect(output).toContain('req-1');
+    expect(output).toContain('2 ahead');
+  });
+
+  it('reports not_found for an unknown item', async () => {
+    await mockProject();
+    const { host, listQueuedItemStarts } = narrowHost(null, []);
+    host.deps.store.listRefusedStarts = mock(async () => []);
+    expect(
+      await workflowRunsCommand(host, '/test/path', {
+        json: true,
+        item: 'issue-7',
+        runsOnly: true,
+      })
+    ).toBe(1);
+    expect(JSON.parse(firstJsonPayload(stdoutSpy))).toMatchObject({
+      ok: false,
+      error: 'not_found',
+      item: 'issue-7',
+      refused: [],
+    });
+    expect(listQueuedItemStarts).not.toHaveBeenCalled();
+  });
 });

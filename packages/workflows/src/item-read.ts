@@ -450,6 +450,48 @@ export async function readItemRuns(
   return { item: found.item, runs: values, degraded, descendantIds: found.descendantIds };
 }
 
+/** What `readItemRunsOnly` returns for an item that exists. */
+export interface ItemRunsOnlyRead {
+  item: WorkflowItem;
+  runs: z.infer<typeof runFieldsSchema>[];
+  queued: QueuedItemStart[];
+  degraded: IdentifiedAttentionDegraded[];
+  descendantIds: string[];
+}
+
+/**
+ * The item `key` names in project `projectKey` with its own runs and queued starts, and
+ * nothing install-wide: no holds, no run limit, no attention queue. A caller that only needs
+ * the item's own runs — a picker polling many items, say — pays for one item here, where the
+ * full `readItem` reads the whole install's attention queue on every call. `runs` are the
+ * curated fields every read of a run lists (`runFields`), not the enriched window rows the
+ * full read adds; `queued` is what `listQueuedItemStarts` returns for the item, less the
+ * starts the runs already list. Null when there is no such item.
+ *
+ * The item is resolved once, then the queued starts are read before the runs are re-read —
+ * the order a start moves through, so a start admitted between the reads shows in both and
+ * is listed once as a run, never in neither, the same rule `readPlacementFacts` keeps.
+ */
+export async function readItemRunsOnly(
+  store: Pick<IWorkflowStore, 'getItemRuns' | 'listQueuedItemStarts'>,
+  projectKey: string,
+  key: string
+): Promise<ItemRunsOnlyRead | null> {
+  const resolved = await readItemRuns(store, projectKey, key);
+  if (resolved === null) return null;
+  const queued = await store.listQueuedItemStarts(resolved.item.id);
+  const found = await readItemRuns(store, projectKey, key);
+  if (found === null) return null;
+  const tree = new Set(itemRunTree(found));
+  return {
+    item: found.item,
+    runs: found.runs.map(runFields),
+    queued: queued.filter(start => !tree.has(start.requestId)),
+    degraded: found.degraded,
+    descendantIds: found.descendantIds,
+  };
+}
+
 function distinctByRun(reports: readonly AttentionDegraded[]): AttentionDegraded[] {
   return reports.filter(
     (report, index) => reports.findIndex(other => other.runId === report.runId) === index

@@ -1179,6 +1179,13 @@ Examples:
     expect(scopedHelpOptions(['workflow', 'runs'])).toContain('across listed runs');
   });
 
+  it('advertises --runs-only on the workflow runs item read', () => {
+    expect(scopedHelpOptions(['workflow', 'runs'])).toContain('--runs-only');
+    expect(scopedHelpOptions(['workflow', 'runs'])).toContain(
+      'skipping the install-wide attention queue'
+    );
+  });
+
   it('archon --help matches the supported global index byte-for-byte', () => {
     expect(`${renderHelp()}\n`).toBe(EXPECTED_GLOBAL_HELP);
   });
