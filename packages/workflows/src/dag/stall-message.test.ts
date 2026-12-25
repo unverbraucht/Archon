@@ -53,7 +53,12 @@ describe('the engine asks a stalled session', () => {
     await removeTempTree(testDir);
   });
 
-  async function runNode(kind: 'agent' | 'loop', provider: 'claude' | 'codex' | 'pi', work: Work) {
+  async function runNode(
+    kind: 'agent' | 'loop',
+    provider: 'claude' | 'codex' | 'pi',
+    work: Work,
+    capabilities?: ReturnType<typeof getProviderCapabilities>
+  ) {
     const store = createMockStore();
     const workflowRun = makeWorkflowRun(`stall-message-${kind}-${provider}-${work}`);
     store.getWorkflowRunStatus.mockImplementation(async () => workflowRun.status);
@@ -103,7 +108,7 @@ describe('the engine asks a stalled session', () => {
         deps: createMockDeps(
           store,
           withProviderCapabilities(mockProviderRegistry, provider, {
-            ...getProviderCapabilities(provider),
+            ...(capabilities ?? getProviderCapabilities(provider)),
             backgroundWork: 'reported',
           })
         ),
@@ -177,7 +182,12 @@ describe('the engine asks a stalled session', () => {
   });
 
   it('a provider that cannot take a message gets none, and the stall is recorded', async () => {
-    const outcome = await runNode('agent', 'pi', 'stalls');
+    // Every maintained provider declares turnMessages on this tree, so the capability is
+    // removed for this run to simulate one that cannot take a message.
+    const outcome = await runNode('agent', 'pi', 'stalls', {
+      ...getProviderCapabilities('pi'),
+      turnMessages: false,
+    });
     expect(outcome.offered).toBe(false);
     expect(outcome.completed).toBe(true);
     expect(outcome.messages.map(event => event.data)).toEqual([
