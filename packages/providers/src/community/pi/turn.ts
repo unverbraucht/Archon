@@ -355,7 +355,8 @@ async function* streamSession(
           requestOptions?.abortSignal,
           structuredTool?.output,
           uiBridge,
-          extensionTurn
+          extensionTurn,
+          requestOptions?.turnMessages
         ),
         resumedOutcome(resumeSessionId, !resumeFailed)
       );

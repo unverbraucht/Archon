@@ -7,6 +7,10 @@ import type {
 import type { StopReason, Usage } from '@earendil-works/pi-ai';
 
 import type { ProviderFailureClass, ProviderStopReason } from '@archon/provider-contract';
+import {
+  TURN_MESSAGE_REFUSED_WARNING_CODE,
+  createTurnMessageQueue,
+} from '@archon/provider-contract';
 
 import type { MessageChunk, ResultChunk } from '../../types';
 import {
@@ -1088,5 +1092,108 @@ describe('bridgeSession usage covers every model call of the prompt', () => {
     expect(result.tokens?.input).toBe(150 + 90000 + 20000 + 300);
     expect(result.tokens?.output).toBe(4000 + 400 + 400 + 30);
     expect(result.cost).toBeCloseTo(0.15 + 0.09 + 0.02 + 0.3, 10);
+  });
+});
+
+// ─── bridgeSession steering (turnMessages) ─────────────────────────────────
+
+describe('bridgeSession steering', () => {
+  async function until(cond: () => boolean, ms = 2000): Promise<void> {
+    const start = Date.now();
+    while (!cond()) {
+      if (Date.now() - start > ms) throw new Error('timed out waiting for condition');
+      await new Promise(resolve => setTimeout(resolve, 5));
+    }
+  }
+
+  function fakeSession(steer: (text: string) => Promise<unknown>) {
+    let resolvePrompt: () => void = () => {};
+    const promptPromise = new Promise<void>(resolve => {
+      resolvePrompt = resolve;
+    });
+    const session = {
+      sessionId: 'steer-session',
+      prompt: () => promptPromise,
+      steer,
+      dispose: () => {},
+      subscribe: () => () => {},
+      abort: async () => {},
+    } as unknown as AgentSession;
+    return { session, settlePrompt: () => resolvePrompt() };
+  }
+
+  function consume(session: AgentSession, queue: ReturnType<typeof createTurnMessageQueue>) {
+    const chunks: MessageChunk[] = [];
+    const consuming = (async () => {
+      for await (const chunk of bridgeSession(
+        session,
+        'prompt',
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        queue
+      )) {
+        chunks.push(chunk);
+      }
+    })();
+    return { chunks, consuming };
+  }
+
+  test('drains turn messages into session.steer while the prompt runs', async () => {
+    const steered: string[] = [];
+    const { session, settlePrompt } = fakeSession(async text => {
+      steered.push(text);
+    });
+    const queue = createTurnMessageQueue();
+    const { chunks, consuming } = consume(session, queue);
+    queue.push('use the helper');
+    await until(() => steered.length === 1);
+    expect(steered).toEqual(['use the helper']);
+    settlePrompt();
+    queue.close();
+    await consuming;
+    expect(chunks.some(chunk => chunk.type === 'warning')).toBe(false);
+  });
+
+  test('a text the runtime refuses is reported as a turn_message.refused warning', async () => {
+    const { session, settlePrompt } = fakeSession(async () => {
+      throw new Error('no active turn to steer');
+    });
+    const queue = createTurnMessageQueue();
+    const { chunks, consuming } = consume(session, queue);
+    queue.push('use the helper');
+    await until(() =>
+      chunks.some(
+        chunk =>
+          chunk.type === 'warning' &&
+          (chunk as { code?: string }).code === TURN_MESSAGE_REFUSED_WARNING_CODE
+      )
+    );
+    const warning = chunks.find(chunk => chunk.type === 'warning') as {
+      code: string;
+      message: string;
+    };
+    expect(warning.code).toBe(TURN_MESSAGE_REFUSED_WARNING_CODE);
+    expect(warning.message).toContain('no active turn to steer');
+    settlePrompt();
+    queue.close();
+    await consuming;
+  });
+
+  test('a text arriving after the prompt settles is never steered', async () => {
+    const steered: string[] = [];
+    const { session, settlePrompt } = fakeSession(async text => {
+      steered.push(text);
+    });
+    const queue = createTurnMessageQueue();
+    const { consuming } = consume(session, queue);
+    settlePrompt();
+    // Let the prompt's settle handler run, so the drain stops reading at turn end.
+    await new Promise(resolve => setTimeout(resolve, 20));
+    queue.push('too late');
+    queue.close();
+    await consuming;
+    expect(steered).toEqual([]);
   });
 });

@@ -83,7 +83,7 @@ for the background-start admission and observation cutoff rules.
 | Background work observation | reported | reported | none |
 | Session resume | ✅ | ✅ | ✅ |
 | Immutable session fork (`context.resume`, cross-run `persist_session` and `context: same`) | ✅ | ✅ | ✅ |
-| Engine message to a stalled session | ✅ | ✅ | ❌ |
+| Engine message to a stalled session | ✅ | ✅ | ✅ |
 | MCP servers (`mcp:`) | ✅ | ✅ | ❌ |
 | Hooks (`hooks:`) | ✅ | ❌ | ❌ |
 | Skills (`skills:`) | ✅ | ❌ | ✅ |
