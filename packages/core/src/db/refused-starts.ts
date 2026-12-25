@@ -39,7 +39,7 @@ import {
   RESOURCE_START_METADATA_KEY,
   RESTART_SOURCE_ACTOR,
 } from '@archon/workflows/schemas/resource-start';
-import { getDatabase, getDialect } from './connection';
+import { getDatabase, getDatabaseType, getDialect } from './connection';
 import { retryingReceiptSql } from './start-receipt-reads';
 import { heldIntent } from './install-hold';
 import { blockerOf, holdingItemEnd } from './item-ends';
@@ -404,8 +404,11 @@ export async function refusalStanding(
   const row = refused.rows[0];
   const engineEvent = causingRun(row?.source_actor) === undefined ? null : row?.source_actor;
   const receiptOf = getDialect().jsonText('s.metadata', `${RESOURCE_START_METADATA_KEY}.receiptId`);
+  // SQLite stores the id as text; a cast there hides its index, so every step of the item
+  // reads the whole receipts table.
+  const siblingId = getDatabaseType() === 'postgresql' ? 'CAST(sibling.id AS TEXT)' : 'sibling.id';
   const sameCause = `NOT EXISTS (SELECT 1 FROM remote_agent_start_receipts sibling
-                          WHERE CAST(sibling.id AS TEXT) = ${receiptOf}
+                          WHERE ${siblingId} = ${receiptOf}
                             AND (sibling.id = $2
                               OR (sibling.source_actor = $4 AND sibling.delivery_id = $5)))`;
   const recorded = (row?.runs_seen_recorded ?? null) !== null;
