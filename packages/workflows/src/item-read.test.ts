@@ -1,7 +1,14 @@
 import { stoppedQueueItem } from './queue-items-without-run';
 import { describe, expect, test } from 'bun:test';
-import { readItem, readItemOfRun, readWindowItemOfRun, type ItemReadSource } from './item-read';
+import {
+  readItem,
+  readItemOfRun,
+  readItemRunsOnly,
+  readWindowItemOfRun,
+  type ItemReadSource,
+} from './item-read';
 import { readRunItemId } from './item-of-run';
+import { runFields } from './run-fields';
 import { heldRunOf } from './attention-queue';
 import { finishNodeExecution, newNodeInvocation, startNodeExecution } from './node-execution';
 import { serializeNodeStateRecord } from './node-record-serialization';
@@ -1505,5 +1512,105 @@ describe('itemAnswer', () => {
         by: { declared: 'triage-agent' },
         byProof: null,
       });
+  });
+});
+
+describe('readItemRunsOnly', () => {
+  const queuedStart = (requestId: string) => ({
+    requestId,
+    workflow: 'deliver',
+    role: 'step' as const,
+    resource: 'build',
+    hostId: 'host',
+    queuedAt: '2026-11-01T09:35:00.000Z',
+    ahead: 0,
+    blockedBy: null,
+  });
+
+  test('returns null without listing queued starts when the item does not exist', async () => {
+    const calls: string[] = [];
+    // The store exposes only the two reads the narrow read takes: an install-wide read
+    // (the attention queue, holds, the run limit) cannot be reached through it at all.
+    const store = {
+      getItemRuns: async () => {
+        calls.push('getItemRuns');
+        return null;
+      },
+      listQueuedItemStarts: async () => {
+        calls.push('listQueuedItemStarts');
+        return [];
+      },
+    };
+    expect(await readItemRunsOnly(store, item.projectKey, item.key)).toBeNull();
+    expect(calls).toEqual(['getItemRuns']);
+  });
+
+  test("reads the item's own runs and queued starts and nothing else", async () => {
+    const own = run('run-own');
+    const unreadable = {
+      type: 'degraded' as const,
+      reason: 'run_unreadable' as const,
+      runId: 'run-bad',
+    };
+    const calls: unknown[][] = [];
+    const store = {
+      getItemRuns: async (projectKey: string, key: string) => {
+        calls.push(['getItemRuns', projectKey, key]);
+        return { item, runs: [own, unreadable], descendantIds: ['run-child'] };
+      },
+      listQueuedItemStarts: async (itemId: string) => {
+        calls.push(['listQueuedItemStarts', itemId]);
+        return [queuedStart('req-1')];
+      },
+    };
+    const read = await readItemRunsOnly(store, item.projectKey, item.key);
+    expect(read).toMatchObject({
+      item,
+      queued: [queuedStart('req-1')],
+      degraded: [unreadable],
+      descendantIds: ['run-child'],
+    });
+    // The runs are the curated fields every run read lists, not the raw store rows.
+    expect(read?.runs).toEqual([runFields(own)]);
+    // The item is resolved, then the queued starts are read before the runs are re-read.
+    expect(calls).toEqual([
+      ['getItemRuns', item.projectKey, item.key],
+      ['listQueuedItemStarts', item.id],
+      ['getItemRuns', item.projectKey, item.key],
+    ]);
+  });
+
+  test('a start admitted between the queued read and the runs re-read is listed once as a run', async () => {
+    // The drain admits the start after the queued read listed it: the re-read runs carry it
+    // (a run's id is its start's request id), and the queued list drops it.
+    const admitted = run('req-7');
+    let runsReads = 0;
+    const store = {
+      getItemRuns: async () => {
+        runsReads += 1;
+        return { item, runs: runsReads === 1 ? [] : [admitted], descendantIds: [] };
+      },
+      listQueuedItemStarts: async () => [queuedStart('req-7')],
+    };
+    const read = await readItemRunsOnly(store, item.projectKey, item.key);
+    expect(read?.runs.map(run => run.id)).toEqual(['req-7']);
+    expect(read?.queued).toEqual([]);
+  });
+
+  test('a start admitted before the queued read is carried by the runs re-read, not lost', async () => {
+    // The start is still queued when the item is resolved, and admitted before the queued
+    // read, which therefore no longer lists it: only the runs re-read can carry it.
+    const admitted = run('req-9');
+    let runsReads = 0;
+    const store = {
+      getItemRuns: async () => {
+        runsReads += 1;
+        return { item, runs: runsReads === 1 ? [] : [admitted], descendantIds: [] };
+      },
+      listQueuedItemStarts: async () => [],
+    };
+    const read = await readItemRunsOnly(store, item.projectKey, item.key);
+    expect(read?.runs.map(run => run.id)).toEqual(['req-9']);
+    expect(read?.queued).toEqual([]);
   });
 });

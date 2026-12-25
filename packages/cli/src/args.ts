@@ -142,6 +142,8 @@ const commandArgOptions = {
   item: { type: 'string' },
   // `workflow runs --item-of <run-id>`: read the item a run belongs to.
   'item-of': { type: 'string' },
+  // `workflow runs --item <key> --runs-only`: the item's own runs and queued starts only.
+  'runs-only': { type: 'boolean' },
   // `workflow result <run-id> --project-of <run-id>`: read a run only in the project of this run.
   'project-of': { type: 'string' },
   // `home backup-schedule install|run --to <dir>`.

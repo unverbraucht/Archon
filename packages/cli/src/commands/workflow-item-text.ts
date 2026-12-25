@@ -16,6 +16,7 @@ import type {
   ItemQueuedStart,
   ItemRead,
   ItemRun,
+  ItemRunsOnlyRead,
   WindowItem,
   WindowItemRun,
   ItemSkippedStart,
@@ -477,6 +478,38 @@ export function itemReadLines(read: ItemRead | WindowItem, served: ReadonlySet<s
   if (rulings.length > 0)
     lines.push(
       `  ${String(rulings.length)} ruling(s) on this item could not be read: ${rulings.join(', ')}`
+    );
+  return lines;
+}
+
+/**
+ * The text of a narrow item read (`workflow runs --item <key> --runs-only`): the item's own
+ * runs as the curated run fields list them and its queued starts, without the install-wide
+ * facts and the enriched window rows the full item read (`itemReadLines`) adds.
+ */
+export function itemRunsOnlyLines(read: ItemRunsOnlyRead): string[] {
+  const lines = [`Item ${read.item.key} (${read.item.projectKey}): runs and queued starts only`];
+  lines.push('', 'Runs:');
+  if (read.runs.length === 0) lines.push('  none');
+  for (const run of read.runs) {
+    const ended = run.completedAt === null ? '' : ` → ${minute(run.completedAt)}`;
+    lines.push(
+      `  ${run.id.slice(0, 8)}  ${run.status.padEnd(9)}  ${run.workflow}  ${minute(run.startedAt)}${ended}`
+    );
+  }
+  lines.push('', 'Queued starts:');
+  if (read.queued.length === 0) lines.push('  none');
+  for (const start of read.queued) {
+    lines.push(
+      `  ${start.requestId}  ${start.workflow ?? 'unreadable launch'}  ${start.role}  ${start.resource} on ${start.hostId}  queued ${minute(start.queuedAt)}` +
+        (start.ahead > 0 ? `, ${String(start.ahead)} ahead` : '') +
+        (start.blockedBy === null ? '' : `, blocked by ${start.blockedBy}`)
+    );
+  }
+  if (read.degraded.length > 0)
+    lines.push(
+      '',
+      `  ${String(read.degraded.length)} run(s) in this item could not be read: ${read.degraded.map(report => report.runId).join(', ')}`
     );
   return lines;
 }

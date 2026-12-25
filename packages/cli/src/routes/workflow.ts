@@ -252,6 +252,7 @@ export async function runWorkflowRuns(route: WorkflowRoute): Promise<number> {
     open: values.open as boolean | undefined,
     item: values.item as string | undefined,
     itemOf: values['item-of'] as string | undefined,
+    runsOnly: values['runs-only'] as boolean | undefined,
     verbose: values.verbose as boolean | undefined,
     throughput: values.throughput as boolean | undefined,
   });

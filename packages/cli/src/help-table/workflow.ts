@@ -72,6 +72,11 @@ export const workflowHelp: HelpGroup = {
           spec: '--item-of <run-id>',
           description: "Read the item a run belongs to (its root run's item), as --item reads it",
         },
+        {
+          spec: '--runs-only',
+          description:
+            "With --item: read only the item's own runs and queued starts, skipping the install-wide attention queue",
+        },
       ],
     },
     {

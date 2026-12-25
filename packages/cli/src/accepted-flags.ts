@@ -149,7 +149,17 @@ export const COMMAND_FLAGS: Readonly<Record<string, Flags>> = {
   'workflow logs': [CHAT, 'follow', 'format'],
   'workflow notice': ['label'],
   'workflow result': [CHAT, 'project-of'],
-  'workflow runs': [CHAT, 'all', 'status', 'limit', 'open', 'item', 'item-of', 'throughput'],
+  'workflow runs': [
+    CHAT,
+    'all',
+    'status',
+    'limit',
+    'open',
+    'item',
+    'item-of',
+    'runs-only',
+    'throughput',
+  ],
   'workflow status': [CHAT, 'events', 'all', 'lost'],
   'workflow test': [],
   // And every flag of the `runStart` operation it calls (`COMMAND_OPERATIONS`).
