@@ -286,9 +286,12 @@ async function prepareBinding(
         origin: { userId: intent.runAsUserId, ...started.origin },
         codebase_id: codebase.id,
         ...started.run,
-        // Provenance is `metadata.resource_start`. The message is a title the operator or the
-        // binding supplies, never the event that started the run: nothing gates on it.
-        user_message: intent.message ?? '',
+        // A binding's title stands only where the start brings no message of its own:
+        // startLaunchFields has already recorded an operator's or a restart's, which wins.
+        // Provenance is `metadata.resource_start`; nothing that admits a start reads the title.
+        ...(intent.message === undefined || started.run.user_message !== ''
+          ? {}
+          : { user_message: intent.message }),
         metadata: {
           ...bindingRunMetadata(
             workflow,
