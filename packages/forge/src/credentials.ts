@@ -19,6 +19,7 @@ export type ForgeCliFallback = 'gh' | 'tea';
 
 async function readCliCredential(
   cliFallback: ForgeCliFallback | undefined,
+  names: readonly string[],
   host: string,
   credentialEnv: NodeJS.ProcessEnv,
   hostEnv: NodeJS.ProcessEnv,
@@ -30,7 +31,7 @@ async function readCliCredential(
       refreshApp,
       appRefreshInCredentialEnv,
     });
-  if (cliFallback === 'tea') return readTeaCredential(host, hostEnv);
+  if (cliFallback === 'tea') return readTeaCredential(host, hostEnv, names);
   return undefined;
 }
 
@@ -47,7 +48,8 @@ function parseGitCredentialPassword(stdout: string): string {
  */
 async function readTeaCredential(
   host: string,
-  hostEnv: NodeJS.ProcessEnv
+  hostEnv: NodeJS.ProcessEnv,
+  names: readonly string[]
 ): Promise<ResolvedForgeCredential | undefined> {
   const result = await new Promise<
     { kind: 'enoent' } | { kind: 'failed' } | { kind: 'ok'; stdout: string }
@@ -102,9 +104,10 @@ async function readTeaCredential(
   });
   if (result.kind === 'enoent') return undefined;
   if (result.kind === 'failed') {
+    const alternative = names.length > 0 ? ` or set ${names.join(' or ')}` : '';
     return {
       kind: 'failed',
-      message: `tea logins helper get for ${host} failed; repair the tea login or set FORGEJO_TOKEN`,
+      message: `tea logins helper get for ${host} failed; repair the tea login${alternative}`,
     };
   }
   const token = parseGitCredentialPassword(result.stdout);
@@ -140,6 +143,7 @@ export async function selectCredential(
   }
   const credential = await readCliCredential(
     cliFallback,
+    names,
     host,
     credentialEnv,
     hostEnv,
@@ -147,7 +151,11 @@ export async function selectCredential(
     appRefreshInCredentialEnv
   );
   if (credential) return credential;
-  if (names.length === 0) return { kind: 'none' };
+  if (names.length === 0) {
+    return cliFallback
+      ? { kind: 'missing', message: `no credential is configured; ${cliFallback} is not installed` }
+      : { kind: 'none' };
+  }
   return {
     kind: 'missing',
     message: `credential environment ${names.join(' or ')} is not set${cliFallback ? `; ${cliFallback} is not installed` : ''}`,
