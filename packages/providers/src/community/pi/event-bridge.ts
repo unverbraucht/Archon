@@ -680,7 +680,9 @@ export async function* bridgeSession(
   // Resolved when the prompt settles, so the steering drain below stops reading at turn
   // end: a steer into an idle session is never delivered, and the session is disposed in
   // the cleanup below.
-  let markPromptSettled: () => void = () => {};
+  let markPromptSettled: () => void = () => {
+    // Reassigned synchronously by the promise executor below, before anyone can call it.
+  };
   const promptSettled = new Promise<void>(resolve => {
     markPromptSettled = resolve;
   });
