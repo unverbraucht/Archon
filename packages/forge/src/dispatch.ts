@@ -35,7 +35,7 @@ import { relayStderr, runPluginProcess, type PluginProcessResult } from './plugi
 import { type LimitWaitEnd, retryRead, waitOutLimit } from './repeat';
 export { FORGE_PLUGIN_TIMEOUT_MS } from './plugin-process';
 export type { LimitWaitEnd } from './repeat';
-import { selectCredential } from './credentials';
+import { selectCredential, type ForgeCliFallback } from './credentials';
 import { GH_DOTCOM_TOKEN_KEYS } from '@archon/paths/github-token-env';
 import { matchesForgeOperationResponse, mismatchedResultField, storedBody } from './response-match';
 
@@ -345,10 +345,10 @@ function pluginCredential(
   options: DispatchOptions
 ): Promise<OperationCredential> {
   const env = options.env ?? process.env;
-  const { names, github } = credentialEnvNames(plugin, discovery, selectedHost);
+  const { names, cliFallback } = credentialEnvNames(plugin, discovery, selectedHost);
   return selectCredential(
     names,
-    github,
+    cliFallback,
     selectedHost,
     options.credentialEnv ?? env,
     env,
@@ -364,18 +364,26 @@ function credentialEnvNames(
   plugin: DiscoveredPlugin,
   discovery: PluginDiscovery,
   selectedHost: string
-): { names: readonly string[]; override?: string; github: boolean } {
+): { names: readonly string[]; override?: string; cliFallback?: ForgeCliFallback } {
   const metadata = plugin.metadata;
   const override =
     discovery.hostConfig.get(selectedHost)?.token_env ??
     discovery.pluginTokenEnv.get(metadata.name);
-  if (override) return { names: [override], override, github: false };
+  if (override) return { names: [override], override };
   const github =
     metadata.forge === 'github' &&
     metadata.token_env.length > 0 &&
     metadata.token_env.every(name => GH_DOTCOM_TOKEN_KEYS.some(key => key === name));
-  return { names: github ? GH_DOTCOM_TOKEN_KEYS : metadata.token_env, github };
+  if (github) return { names: GH_DOTCOM_TOKEN_KEYS, cliFallback: 'gh' };
+  const forgejo =
+    metadata.forge === 'forgejo' &&
+    metadata.token_env.length > 0 &&
+    metadata.token_env.every(name => FORGEJO_TOKEN_KEYS.some(key => key === name));
+  if (forgejo) return { names: metadata.token_env, cliFallback: 'tea' };
+  return { names: metadata.token_env };
 }
+
+const FORGEJO_TOKEN_KEYS = ['FORGEJO_TOKEN', 'CODEBERG_TOKEN', 'GITEA_TOKEN'] as const;
 
 function credentialFailure(
   credential: Extract<OperationCredential, { kind: 'missing' | 'failed' }>
