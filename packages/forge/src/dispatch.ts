@@ -30,7 +30,12 @@ import {
   type PluginDiscovery,
   type SourcePlugin,
 } from './discovery';
-import { ForgeConfigError, normalizeHost, type ForgePluginConfig } from './plugin-config';
+import {
+  ForgeConfigError,
+  normalizeHost,
+  plainHttpHosts,
+  type ForgePluginConfig,
+} from './plugin-config';
 import { relayStderr, runPluginProcess, type PluginProcessResult } from './plugin-process';
 import { type LimitWaitEnd, retryRead, waitOutLimit } from './repeat';
 export { FORGE_PLUGIN_TIMEOUT_MS } from './plugin-process';
@@ -242,8 +247,9 @@ async function dispatch(request: ForgeRequest, options: DispatchOptions): Promis
     return { response: errorResponse(request, credentialFailure(credential)), plugin: identity };
   }
   const selected = credential.kind === 'selected' ? credential : undefined;
+  const plainHosts = plainHttpHosts(discovery.hostConfig);
   const run = (operation: ForgeRequest): Promise<ForgeResponse> =>
-    runOperation(operation, plugin, selected?.token, hosts, options);
+    runOperation(operation, plugin, selected?.token, hosts, plainHosts, options);
   // A mutation runs once: a temporary failure can arrive after the forge applied it.
   const outcome = isMutationRequest(request)
     ? { response: await run(request) }
@@ -672,6 +678,7 @@ async function runOperation(
   plugin: DiscoveredPlugin,
   token: string | undefined,
   hosts: DispatchHosts,
+  plainHosts: readonly string[],
   options: DispatchOptions
 ): Promise<ForgeResponse> {
   const outcome = await runPluginProcess(plugin, ['op', request.op], {
@@ -681,6 +688,7 @@ async function runOperation(
     token,
     remote: request.op === 'resolve' ? request.remote : null,
     readCacheDir: options.readCacheDir && join(options.readCacheDir, plugin.metadata.name),
+    plainHttpHosts: plainHosts,
     timeoutMs: options.timeoutMs,
     maxOutputBytes: options.maxOutputBytes,
     signal: options.signal,

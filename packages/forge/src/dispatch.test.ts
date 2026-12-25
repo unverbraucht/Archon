@@ -97,6 +97,7 @@ test('a Forgejo plugin without a token falls back to the tea login helper', asyn
     plugins: [plugin],
     unavailable: [],
     byHost: new Map([['forge.example', plugin]]),
+    remoteAliases: new Map(),
     hostConfig: new Map(),
     pluginTokenEnv: new Map(),
   };
