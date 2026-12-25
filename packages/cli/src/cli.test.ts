@@ -839,6 +839,12 @@ describe('flags a command does not read (#7443)', () => {
     );
   });
 
+  it("accepts this fork's --message on trigger fire, and still refuses it elsewhere", () => {
+    expect(rejectFlags(['trigger', 'fire'], { message: '[dos] repo #23 — title' })).toBeUndefined();
+    // Upstream's workflow run declares its own --message now; trigger list does not.
+    expect(rejectFlags(['trigger', 'list'], { message: 'x' })).toBeDefined();
+  });
+
   it('accepts --config and --workflow-source on the commands that read them', () => {
     for (const positionals of [
       ['trigger', 'fire'],

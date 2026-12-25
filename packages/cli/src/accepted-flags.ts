@@ -107,6 +107,9 @@ export const COMMAND_FLAGS: Readonly<Record<string, Flags>> = {
     'item',
     'no-item',
     'priority',
+    // This fork's per-start title (`--message <text>`, trigger-fire-flags.ts fireMessage): the
+    // lane picker passes it on every fire, so leaving it out refuses every start.
+    'message',
   ],
   'trigger list': ['limit'],
   // An installed timer's job still spells the binding file `--config`.
