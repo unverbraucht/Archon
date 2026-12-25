@@ -69,6 +69,8 @@ describe('run action authorization precedes effects and state validation', () =>
           restart: () => operations.assertRunActionAllowed(run, actor, 'restart'),
           // And end-turn, before it writes the request.
           end_turn: () => operations.assertRunActionAllowed(run, actor, 'end_turn'),
+          // And steer, before it writes the request.
+          steer: () => operations.assertRunActionAllowed(run, actor, 'steer'),
           release_container: () => operations.releaseRunContainer(run.id, actor),
         } satisfies Record<RunAction, () => Promise<unknown>>;
         await expect(calls[action]()).rejects.toBeInstanceOf(RunActionForbiddenError);
@@ -208,6 +210,7 @@ describe('starter, admin and operator can act through core', () => {
           signal: () => operations.assertRunActionAllowed(run, actor, 'signal'),
           restart: () => operations.assertRunActionAllowed(run, actor, 'restart'),
           end_turn: () => operations.assertRunActionAllowed(run, actor, 'end_turn'),
+          steer: () => operations.assertRunActionAllowed(run, actor, 'steer'),
           // Its rules beyond who may act are `release-container.test.ts`'s.
           release_container: () =>
             operations.assertRunActionAllowed(run, actor, 'release_container'),
@@ -218,6 +221,7 @@ describe('starter, admin and operator can act through core', () => {
           action === 'signal' ||
           action === 'restart' ||
           action === 'end_turn' ||
+          action === 'steer' ||
           action === 'release_container'
         )
           expect(write).not.toHaveBeenCalled();

@@ -303,6 +303,52 @@ export const runDeclarations = declareOperations({
       failure: 'Failed to record the end-turn request',
     },
   },
+  runSteer: {
+    resource: 'run',
+    action: 'steer',
+    permission: 'runStarter',
+    readOnly: false,
+    cli: {
+      command: ['workflow', 'steer'],
+      input: {
+        run: {
+          kind: 'string',
+          value: '<run-id>',
+          description:
+            'The running run whose node to message, by its full id; the run keeps running',
+        },
+        project: {
+          kind: 'string',
+          value: '<project>',
+          description: 'With --item: the project the item is in, by id, name or key',
+        },
+        item: {
+          kind: 'string',
+          value: '<key>',
+          description: "In place of --run: the item whose running run's node to message",
+        },
+        node: {
+          kind: 'string',
+          value: '<step-name>',
+          description: 'The persisted step name of the node the message is for',
+          required: true,
+        },
+        message: {
+          kind: 'string',
+          value: '<text>',
+          description: "The operator's message, delivered to the node's session at its next step",
+          required: true,
+        },
+      },
+      noProjectScope: RUN_TARGET_SCOPE,
+    },
+    http: {
+      method: 'post',
+      summary:
+        "Record an operator's message for a running run's node, delivered to its live session at the node's next step without interrupting it; by run id or by item",
+      failure: 'Failed to record the steer request',
+    },
+  },
   runRestart: {
     resource: 'run',
     action: 'restart',

@@ -3755,6 +3755,53 @@ message.
 
 A usage error, such as a positional run id, exits `1`.
 
+### `workflow steer`
+
+Record an operator's message for a running run's node. The run keeps running; the live owner
+delivers the message to that node's live provider session at its next step, without
+interrupting the turn.
+
+```bash
+archon workflow steer --run <run-id> --node <step-name> --message <text> [--json]
+archon workflow steer --project <project> --item <key> --node <step-name> --message <text> [--json]
+```
+
+`--node` takes the node's persisted step name, the one `workflow logs` and run events record.
+The message is handed to the provider framed with who sent it (`Message from the operator
+(<name>): ...`), so the agent can tell an operator's word from its prompt. Delivery happens
+only while the named node's turn runs: a request whose node is not running stays pending on
+the run row and is delivered if that node's turn runs later; a request on a run that has
+ended is never delivered. The channel exists whenever the provider declares `turnMessages`
+(Claude and Codex today); a provider that cannot take messages records the refusal, and the
+request is cleared rather than retried. The engine's own stall check-ins are bounded by
+`workflows.stallMessageLimit`; an operator's steer is not.
+
+`workflow steer` is an operator operation: the CLI, the HTTP API
+([`POST /api/run/steer`](/reference/api/)) and chat's `runSteer` tool reach the same `runSteer`
+entry, take the same input and give the same result and refusals. Only the user who started
+the run, or an admin, may steer it; the CLI acts as the operator. Every delivery or refusal is
+recorded as a `stall_message` run event with `sender: "operator"` and the actor's name, in the
+run's events and transcript, so `workflow logs` shows what was sent and whether it arrived.
+
+Exit `0` means the request was recorded, not that it was delivered. Under `--json` a recorded
+request prints `{ "ok": true, "runs": [{ "runId", "workflowName", "node" }] }`.
+
+A refusal exits `2` and records nothing. Under `--json` it prints
+`{ "ok": false, "refusal": { "code", "message", ... } }`; branch on `code`, never on the
+message.
+
+| `code` | Meaning |
+| --- | --- |
+| `unknown_run`, `unknown_project`, `unknown_item` | Nothing has the run, project or item named. |
+| `project_ambiguous` | Several projects share the name; `candidates` lists each `{ id, name }`, to name one by ID. |
+| `item_unreadable` | A run of the item does not read; `runIds` names it. Name the run by `--run`. |
+| `no_run`, `several_runs` | The item has no running run, or several; `runs` lists the item's runs, or the matching ones. |
+| `not_permitted` | Only the user who started the run, or an admin, may steer it. |
+| `not_running` | The run is not running (a paused run included), or stopped before the request was written. |
+| `input_invalid` | The input names neither one run nor one item, or `node`/`message` are empty. |
+
+A usage error, such as a positional run id, exits `1`.
+
 ### `workflow release-container`
 
 Remove again the managed container of an ended container run whose own teardown failed, as a

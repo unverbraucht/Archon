@@ -16,6 +16,7 @@ import type {
   runOperationEntries,
 } from '@archon/core/operations/run-operations';
 import type { RunEndTurnRefusal, RunEndTurnRequested } from '@archon/core/operations/end-turn';
+import type { RunSteerRecorded } from '@archon/core/operations/steer';
 import type {
   RunRestarted,
   RunRestartRefusal,
@@ -232,6 +233,15 @@ function endTurnRequestedLines(run: RunEndTurnRequested): string[] {
   ];
 }
 
+/** A steer request is delivered by the run's owner, not here; it says how to watch for that. */
+function steerRecordedLines(run: RunSteerRecorded): string[] {
+  return [
+    `Recorded a steer request for node ${run.node} on run ${run.runId}. The live owner delivers it to that node's session at its next step, while the node's turn runs.`,
+    `Workflow: ${run.workflowName}`,
+    `Check progress, or whether its owner is lost: archon workflow wait ${run.runId}`,
+  ];
+}
+
 type RunEntries = typeof runOperationEntries;
 
 /** What each run operation prints. */
@@ -288,6 +298,10 @@ export const RUN_OPERATION_TEXT: {
   runEndTurn: {
     text: async result =>
       result.runs.map(run => endTurnRequestedLines(run).join('\n')).join('\n\n'),
+    refusal: refusal => refusalText(refusal, []),
+  },
+  runSteer: {
+    text: async result => result.runs.map(run => steerRecordedLines(run).join('\n')).join('\n\n'),
     refusal: refusal => refusalText(refusal, []),
   },
   runReleaseContainer: {

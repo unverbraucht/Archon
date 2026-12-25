@@ -62,10 +62,12 @@ export function describeProviderSlotWait(step: string, data: ProviderSlotWaitEve
 }
 
 /**
- * `stall_message` data. `sent: true` is a message the engine handed the stalled session
- * (`count` of `limit` for that node attempt). `sent: false` is one the session did not
- * get: `reason: 'provider_refused'` when the provider's runtime refused the message it was
- * handed (`count` names that message, `error` is the provider's report), and
+ * `stall_message` data. `sent: true` is a message handed to the live session: by the engine
+ * (`sender: 'engine'`, `count` of `limit` for that node attempt, `open` naming the stalled
+ * calls) or by an operator (`sender: 'operator'`, `actor` naming who sent it, no stall
+ * fields). `sent: false` is one the session did not get: `reason: 'provider_refused'` when
+ * the provider's runtime refused the message it was handed (`error` is its report, and
+ * `sender`/`actor`/`text` attribute it when the pass knew them), and
  * `reason: 'provider_unsupported'`, written once per attempt, when the provider cannot
  * take one, so the stall stays with attention and `end-turn`.
  */
@@ -73,22 +75,26 @@ export const stallMessageEventDataSchema = z.discriminatedUnion('sent', [
   z
     .object({
       sent: z.literal(true),
-      sender: z.literal('engine'),
+      sender: z.enum(['engine', 'operator']),
+      /** The operator who sent the message, when `sender` is 'operator'. */
+      actor: z.string().optional(),
       provider: z.string(),
       iteration: z.number().int().positive().optional(),
-      count: z.number().int().positive(),
-      limit: z.number().int().positive(),
-      open: z.array(
-        z
-          .object({
-            toolCallId: z.string(),
-            name: z.string(),
-            title: z.string().optional(),
-            openForMs: z.number().nonnegative(),
-            noProgressMs: z.number().nonnegative(),
-          })
-          .catchall(z.unknown())
-      ),
+      count: z.number().int().positive().optional(),
+      limit: z.number().int().positive().optional(),
+      open: z
+        .array(
+          z
+            .object({
+              toolCallId: z.string(),
+              name: z.string(),
+              title: z.string().optional(),
+              openForMs: z.number().nonnegative(),
+              noProgressMs: z.number().nonnegative(),
+            })
+            .catchall(z.unknown())
+        )
+        .optional(),
       text: z.string(),
     })
     .catchall(z.unknown()),
@@ -96,6 +102,11 @@ export const stallMessageEventDataSchema = z.discriminatedUnion('sent', [
     .object({
       sent: z.literal(false),
       reason: z.string(),
+      /** Which producer's message was refused, when the pass knew it. */
+      sender: z.enum(['engine', 'operator']).optional(),
+      actor: z.string().optional(),
+      /** The text that was refused, when the pass knew it. */
+      text: z.string().optional(),
       provider: z.string(),
       iteration: z.number().int().positive().optional(),
       count: z.number().int().positive().optional(),
@@ -118,8 +129,13 @@ export function describeStallMessage(
     data.count !== undefined && data.limit !== undefined
       ? ` (${String(data.count)} of ${String(data.limit)})`
       : '';
-  if (data.sent) return `[${where}] engine sent the stalled session a message${of}`;
+  if (data.sent) {
+    if (data.sender === 'operator')
+      return `[${where}] operator ${data.actor ?? 'unknown'} sent the session a message`;
+    return `[${where}] engine sent the stalled session a message${of}`;
+  }
+  const whose = data.sender === 'operator' ? `the operator's` : "the engine's";
   if (data.reason === 'provider_refused')
-    return `[${where}] provider ${data.provider} refused the engine's message${of}: ${data.error ?? 'no reason given'}`;
+    return `[${where}] provider ${data.provider} refused ${whose} message${of}: ${data.error ?? 'no reason given'}`;
   return `[${where}] provider ${data.provider} cannot take an engine message; end the stalled turn with ${spellRunCommand(CLI_WORKFLOW_SURFACE, 'end-turn', runId)}`;
 }

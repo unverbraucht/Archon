@@ -1,10 +1,13 @@
 /**
- * The engine's message to a stalled session. When a node attempt's stream has a stall
- * raised by tool-call attention, the engine writes one factual message into the same
- * live provider session, the way an operator types "idle?" into a stuck session, and
- * the agent decides what to do. The engine never ends or interrupts the call: that stays
- * the operator's `end-turn` or cancel. Messages are bounded per attempt and spaced by the
- * attention threshold; past the bound the stall is left to attention as before.
+ * The messages a node attempt hands its live provider session, from two producers. The
+ * engine writes one factual message when a stall is raised by tool-call attention, the way
+ * an operator types "idle?" into a stuck session, and the agent decides what to do; the
+ * engine never ends or interrupts the call, and those messages are bounded per attempt and
+ * spaced by the attention threshold. An operator's steer request, drained from the run's
+ * metadata by the stream's stop check, is the second producer: it is pushed into the same
+ * channel, framed with who sent it, and is never bounded by the stall policy — that policy
+ * bounds only the engine's check-ins. The channel itself exists whenever the provider
+ * declares `turnMessages`; a provider that does not gets every message recorded as refused.
  */
 import { createLogger } from '@archon/paths';
 import { logWorkflowEvent } from './logger';
@@ -34,32 +37,33 @@ export interface StallMessengerOptions {
   now?: () => number;
 }
 
-/** One stream pass's channel: what its sendQuery receives, and the check its stop check runs. */
+/** One stream pass's channel: what its sendQuery receives, and the checks its stop check runs. */
 export interface StallMessagePass {
-  /** `turnMessages` for this pass's sendQuery; undefined when nothing will be sent. */
+  /** `turnMessages` for this pass's sendQuery; undefined when the provider cannot take one. */
   readonly turnMessages: AsyncIterable<string> | undefined;
-  /** Sends a message when the pass's current stall calls for one. */
+  /** Sends an engine message when the pass's current stall calls for one. */
   check(stall: StreamStall | undefined): Promise<void>;
+  /**
+   * Hands an operator's message to this pass's session, framed with who sent it, and records
+   * it. False when the pass's channel is closed — the request stays pending for the next
+   * pass. On a provider that cannot take messages, records the refusal and returns true, so
+   * the request is cleared rather than retried forever.
+   */
+  pushOperator(text: string, actor: string): Promise<boolean>;
   /** The provider refused the last message it was handed; `error` is its report. */
   refused(error: string): Promise<void>;
   close(): void;
 }
 
-/** A pass that sends nothing: messages are off, or the provider cannot take one. */
-const SILENT_PASS: StallMessagePass = {
-  turnMessages: undefined,
-  check: () => Promise.resolve(),
-  refused: () => Promise.resolve(),
-  close: () => undefined,
-};
-
 /** Listed calls per message; the rest are counted. */
 const LISTED_CALLS = 3;
 
 /**
- * One node attempt's messenger. The count spans the attempt's passes (a structured-output
- * reask is another pass of the same attempt); each pass gets its own channel, because
- * each sendQuery is its own live session.
+ * One node attempt's messenger. The engine's count spans the attempt's passes (a
+ * structured-output reask is another pass of the same attempt); each pass gets its own
+ * channel, because each sendQuery is its own live session. Operator messages are per pass
+ * too: a request the stop check drains between passes stays pending on the run row until a
+ * pass's channel takes it.
  */
 export function createStallMessenger(options: StallMessengerOptions): {
   openPass(): StallMessagePass;
@@ -93,6 +97,9 @@ export function createStallMessenger(options: StallMessengerOptions): {
     provider: options.provider,
     ...(options.iteration !== undefined ? { iteration: options.iteration } : {}),
   };
+  const iterationField = {
+    ...(options.iteration !== undefined ? { iteration: options.iteration } : {}),
+  };
 
   async function recordUnsupported(): Promise<void> {
     if (unsupportedRecorded) return;
@@ -102,28 +109,48 @@ export function createStallMessenger(options: StallMessengerOptions): {
       sent: false,
       reason: 'provider_unsupported',
       provider: options.provider,
-      ...(options.iteration !== undefined ? { iteration: options.iteration } : {}),
+      ...iterationField,
     });
   }
 
   return {
     openPass(): StallMessagePass {
-      if (!enabled) return SILENT_PASS;
       if (!supported) {
         return {
-          ...SILENT_PASS,
+          turnMessages: undefined,
+          close: () => undefined,
+          refused: () => Promise.resolve(),
           check: async stall => {
+            if (!enabled) return;
             if (stall !== undefined) await recordUnsupported();
+          },
+          pushOperator: async (text, actor) => {
+            createLogger('workflow.stall-message').warn(
+              { ...logFields, actor },
+              'workflow.stall_message_unsupported'
+            );
+            await record({
+              sent: false,
+              reason: 'provider_unsupported',
+              sender: 'operator',
+              actor,
+              text,
+              provider: options.provider,
+              ...iterationField,
+            });
+            return true;
           },
         };
       }
       const queue = createTurnMessageQueue();
+      // What the provider was last handed, so a refusal names the message it refused.
+      let lastHanded: { sender: 'engine' | 'operator'; actor?: string; text: string } | undefined;
       return {
         turnMessages: queue,
         close: () => {
           queue.close();
         },
-        async refused(error): Promise<void> {
+        refused: async error => {
           createLogger('workflow.stall-message').warn(
             { ...logFields, count, limit },
             'workflow.stall_message_refused'
@@ -131,13 +158,40 @@ export function createStallMessenger(options: StallMessengerOptions): {
           await record({
             sent: false,
             reason: 'provider_refused',
+            ...(lastHanded !== undefined
+              ? {
+                  sender: lastHanded.sender,
+                  ...(lastHanded.actor !== undefined ? { actor: lastHanded.actor } : {}),
+                  text: lastHanded.text,
+                }
+              : {}),
             provider: options.provider,
-            ...(options.iteration !== undefined ? { iteration: options.iteration } : {}),
+            ...iterationField,
             ...(count > 0 ? { count, limit } : {}),
             error,
           });
         },
-        async check(stall): Promise<void> {
+        pushOperator: async (text, actor) => {
+          const framed = `Message from the operator (${actor}):\n${text}`;
+          // A closed pass took nothing; the request stays pending for the next pass.
+          if (!queue.push(framed)) return false;
+          lastHanded = { sender: 'operator', actor, text: framed };
+          createLogger('workflow.stall-message').info(
+            { ...logFields, actor },
+            'workflow.stall_message_sent'
+          );
+          await record({
+            sent: true,
+            sender: 'operator',
+            actor,
+            provider: options.provider,
+            ...iterationField,
+            text: framed,
+          });
+          return true;
+        },
+        check: async stall => {
+          if (!enabled) return;
           if (stall === undefined || stall.length === 0 || count >= limit) return;
           const time = now();
           if (count > 0 && time - lastSentAt < thresholdMs) return;
@@ -151,6 +205,7 @@ export function createStallMessenger(options: StallMessengerOptions): {
           const text = stallMessageText(open, count + 1, limit);
           // A closed pass took nothing; the next pass's check tries again.
           if (!queue.push(text)) return;
+          lastHanded = { sender: 'engine', text };
           count += 1;
           lastSentAt = time;
           createLogger('workflow.stall-message').info(
@@ -161,7 +216,7 @@ export function createStallMessenger(options: StallMessengerOptions): {
             sent: true,
             sender: 'engine',
             provider: options.provider,
-            ...(options.iteration !== undefined ? { iteration: options.iteration } : {}),
+            ...iterationField,
             count,
             limit,
             open,
@@ -182,8 +237,8 @@ interface OpenCall {
 }
 
 /**
- * The message: facts only. How long the stalled work has shown no progress and what is
- * open. It gives no instruction about the work; the agent may say it is waiting on
+ * The engine's message: facts only. How long the stalled work has shown no progress and what
+ * is open. It gives no instruction about the work; the agent may say it is waiting on
  * purpose and keep waiting.
  */
 function stallMessageText(open: readonly OpenCall[], count: number, limit: number): string {
@@ -206,7 +261,7 @@ function stallMessageText(open: readonly OpenCall[], count: number, limit: numbe
 
 function duration(ms: number): string {
   const minutes = Math.floor(ms / 60_000);
-  if (minutes >= 1) return `${String(minutes)} minute${minutes === 1 ? '' : 's'}`;
+  if (minutes >= 1) return `${minutes} minute${minutes === 1 ? '' : 's'}`;
   const seconds = Math.floor(ms / 1000);
-  return `${String(seconds)} second${seconds === 1 ? '' : 's'}`;
+  return `${seconds} second${seconds === 1 ? '' : 's'}`;
 }

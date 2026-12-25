@@ -945,6 +945,13 @@ Commands:
                              With --item: the item's running run with a stalled turn
                              --data-file may add stalls: the ones you saw; refused if they changed since
                              A refusal exits 2; with --json it prints { ok: false, refusal: { code, message } }
+  workflow steer [--run <run-id>] [--project <project>] [--item <key>] --node <step-name> --message <text> [--data-file <path|->] [--json]
+                             Record an operator's message for a running run's node; the live owner delivers it to
+                             that node's session at its next step, without interrupting the turn
+                             --node names the persisted step name; --message is the text
+                             With --item: the item's running run
+                             A request whose node is not running stays pending on the run
+                             A refusal exits 2; with --json it prints { ok: false, refusal: { code, message } }
   workflow answer --ref <ref> [--choose <id>]... [--recommended] [--text <text>] [--data-file <path|->] [--as <name>] [--json]
                              Answer a paused attention wait, or an ask, by its ref
   workflow withdraw --ref <ref> [--data-file <path|->] [--as <name>] [--json]
